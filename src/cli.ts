@@ -2,7 +2,7 @@
 /**
  * dsh-control — CLI for managing capabilities of DeepSeek Harness agent presets.
  *
- * Command router without any dependency. v0 ships `check` (read-only);
+ * Command router. v0 ships `check` (read-only diagnostics, no writes);
  * plan/apply/diff/rollback are placeholders that report "not implemented".
  *
  * Exit codes:
@@ -36,7 +36,7 @@ const USAGE = `dsh-control — управление возможностями �
   dsh-control <command> [options]
 
 Команды:
-  check      read-only диагностика профиля (v0: каркас отчёта)
+  check      read-only диагностика профиля: пресеты, скиллы, инструменты, модель
   plan       предложить изменения профильного cordis.patch.yml (не реализовано в v0)
   apply      применить изменения к копии профиля (не реализовано в v0)
   diff       показать дифф изменений (не реализовано в v0)
