@@ -34,7 +34,7 @@ Rules the screen keeps:
 ## Data path
 
 ```
-client/client.js  ──ctx.remote.dshControl.overview()──▶  src/remote.ts
+client/client.js  ──POST /api/dshControl/overview──▶  src/remote.ts
                                                           │ src/cli-bridge.ts
                                                           ▼
                                             node <repo>/src/cli.ts check --format json
@@ -52,6 +52,30 @@ client/client.js  ──ctx.remote.dshControl.overview()──▶  src/remote.ts
   the only verdict the panel draws (`mcpAvailability`);
 - the journal is `evidence/measured-latest.json` by default; a preset the journal
   does not mention is `Нет замера`, never `0`.
+
+### Почему клиент не зовёт `ctx.remote.dshControl`
+
+Типизированный клиентский namespace существует только у пакетов, чья сборка
+сгенерировала typert-артефакт (`lib/typert.remote-client.js` с
+`createTypertRemoteInfo(...)`), — его собирает бандл `api-remotes` и монтирует
+через `ctx.remote.$mount(contribution)`. У этого пакета сборки нет (и новых
+зависимостей быть не должно: артефакт тянет `zod` в браузерный бандл), поэтому
+`ctx.remote.dshControl` не существует вовсе.
+
+Вместо него клиент использует штами примитив Connection — `ctx.connection.rpc.call(channel, endpoint, payload)`,
+тот же конверт, что шлют смонтированные namespace'ы, на тот же канал `/api`:
+
+```js
+ctx.connection.rpc.call('/api', 'dshControl/overview', { args: {} })
+// -> { ok: true, value: { ok: true, value: <screen model> } }
+```
+
+Вызов обёрнут в бюджет: 10 с без ответа дают состояние ошибки с кодом
+`remote-timeout` («Хост не ответил…»), отсутствие транспорта — `remote-unavailable`,
+исключение транспорта — `remote-failed`, ошибка самого endpoint'а сохраняет свой
+код (`cli-exit`, `cli-not-found`, `invalid-report`, …). Раздел никогда не остаётся
+на «Загрузка…»: это проверяет `test/client-state.test.ts` на промис, который
+не резолвится.
 
 ## Files
 

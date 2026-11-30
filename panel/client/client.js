@@ -18,6 +18,9 @@
 
   /** Locale namespace owned by this plugin. */
   var NS = 'dsh-control-panel';
+  var API_CHANNEL = '/api';
+  var OVERVIEW_ENDPOINT = 'dshControl/overview';
+  var OVERVIEW_TIMEOUT_MS = 10000;
   /** Settings section id; the Host sorts sections by `order`. */
   var SECTION_ID = 'capabilities';
   /** Right after "Agent presets" (order 20). */
@@ -128,9 +131,13 @@
   /**
    * Build the section component against one React instance.
    * @param React - the shell's React (createElement/useState/useEffect only).
-   * @returns `{CapabilitiesSection}` — the component the slot renders.
+   * @param options - optional `overviewTimeoutMs` override (tests use a short budget).
+   * @returns `{CapabilitiesSection, content}` — the component the slot renders.
    */
-  function createCapabilities(React) {
+  function createCapabilities(React, options) {
+    var overviewTimeoutMs = options && typeof options.overviewTimeoutMs === 'number'
+      ? options.overviewTimeoutMs
+      : OVERVIEW_TIMEOUT_MS;
     if (!React || typeof React.createElement !== 'function') {
       throw new Error('dsh-control-panel: React.createElement недоступен');
     }
@@ -140,6 +147,76 @@
       merged.children = children.length === 1 ? children[0] : children;
       if (children.length === 0) delete merged.children;
       return React.createElement(type, merged);
+    }
+
+    /**
+     * Unwrap one endpoint answer. The Host answers a Remote method with
+     * `{ok, value}` and the method itself returns `{ok, value}`, so the model can
+     * sit behind one or two envelopes; anything else is an error value.
+     * @param answer - the decoded endpoint result.
+     * @returns `{model}` for a successful answer, `{error}` otherwise.
+     */
+    function unwrap(answer) {
+      var current = answer;
+      for (var depth = 0; depth < 3; depth += 1) {
+        if (!current || typeof current !== 'object' || !('ok' in current)) return { model: current };
+        if (current.ok !== true) {
+          return { error: current.error || { code: 'remote-failed', message: 'пустой ответ overview' } };
+        }
+        current = current.value;
+      }
+      return { model: current };
+    }
+
+    /**
+     * Read the overview from the Host over the Connection RPC channel.
+     *
+     * `ctx.remote.dshControl` only exists for packages whose build emitted a
+     * typert client contribution (`lib/typert.remote-client.js`, collected and
+     * mounted by the api-remotes bundle). This package has no build step, so it
+     * uses the documented Connection primitive instead: the same envelope the
+     * mounted namespaces send, to the same `/api` channel. Without a timeout a
+     * silent transport would leave the section on `Loading…` forever.
+     * @param ctx - client context carrying `connection`.
+     * @param timeoutMs - budget before the read reports `remote-timeout`.
+     * @returns a promise of the endpoint result; never rejects.
+     */
+    function callOverview(ctx, timeoutMs) {
+      var connection = ctx && ctx.connection;
+      var rpc = connection && connection.rpc;
+      if (!rpc || typeof rpc.call !== 'function') {
+        return Promise.resolve({
+          ok: false,
+          error: { code: 'remote-unavailable', message: 'Транспорт Connection недоступен на этом хосте' }
+        });
+      }
+      var timer = null;
+      var timeout = new Promise(function (resolve) {
+        timer = setTimeout(function () {
+          resolve({
+            ok: false,
+            error: {
+              code: 'remote-timeout',
+              message: 'Хост не ответил на dshControl/overview за ' + String(Math.round(timeoutMs / 100) / 10) + ' с'
+            }
+          });
+        }, timeoutMs);
+      });
+      var request = Promise.resolve()
+        .then(function () { return rpc.call(API_CHANNEL, OVERVIEW_ENDPOINT, { args: {} }); })
+        .then(
+          function (result) { return result; },
+          function (error) {
+            return { ok: false, error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) } };
+          }
+        );
+      return Promise.race([request, timeout]).then(function (result) {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        return result;
+      });
     }
 
     var CSS = [
@@ -318,8 +395,9 @@
     }
 
     /**
-     * The settings section. Everything it shows comes from
-     * `ctx.remote.dshControl.overview()`; it never asks for a write endpoint.
+     * The settings section. Everything it shows comes from one read of
+     * `dshControl/overview` over the Connection RPC channel; it never asks for a
+     * write endpoint.
      */
     function CapabilitiesSection(props) {
       var ctx = props.ctx;
@@ -333,28 +411,29 @@
 
       React.useEffect(function () {
         var alive = true;
-        function fail(error) {
-          if (!alive) return;
-          setState({ phase: 'error', model: null, error: error });
-        }
         try {
-          var remote = ctx && ctx.remote ? ctx.remote.dshControl : undefined;
-          if (!remote || typeof remote.overview !== 'function') {
-            fail({ code: 'remote-unavailable', message: 'Сервис dshControl не подключён на этом хосте' });
-            return function () { alive = false; };
-          }
-          Promise.resolve(remote.overview()).then(function (answer) {
+          Promise.resolve(callOverview(ctx, overviewTimeoutMs)).then(function (answer) {
             if (!alive) return;
-            if (answer && answer.ok === true) {
-              setState({ phase: 'ready', model: answer.value, error: null });
+            var read = unwrap(answer);
+            if (read.error) {
+              setState({ phase: 'error', model: null, error: read.error });
             } else {
-              fail((answer && answer.error) || { code: 'unknown', message: 'пустой ответ overview' });
+              setState({ phase: 'ready', model: read.model, error: null });
             }
-          }, function (error) {
-            fail({ code: 'remote-failed', message: error && error.message ? error.message : String(error) });
+          }).catch(function (error) {
+            if (!alive) return;
+            setState({
+              phase: 'error',
+              model: null,
+              error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) }
+            });
           });
         } catch (error) {
-          fail({ code: 'remote-failed', message: error && error.message ? error.message : String(error) });
+          setState({
+            phase: 'error',
+            model: null,
+            error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) }
+          });
         }
         return function () { alive = false; };
       }, [bump]);
@@ -426,7 +505,7 @@
         React = null;
       }
 
-      var inject = ['slots', 'locale', 'remote'];
+      var inject = ['slots', 'locale', 'connection'];
 
       /**
        * Client plugin body: contribute the read-only Capabilities section to the
