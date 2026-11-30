@@ -1,24 +1,32 @@
 /**
- * `dsh-control check` — read-only diagnostics of one DSH profile.
+ * `dsh-control check` — read-only capability diagnostics for one DSH profile.
  *
- * v0 skeleton: resolves the profile layer and reports the stable JSON/table
- * schema. It never writes to disk: no temp files, no backups, no patch edits,
- * and it never touches the live profile outside $DSH_HOME.
+ * What it does:
+ *   1. composes the profile tree with the engine's own `--dump-config` (on a
+ *      mirror of the profile directory), or falls back to the profile layer and
+ *      says `source: "profile-only"`;
+ *   2. extracts the presets declared by the profile layer and reports, per
+ *      preset, the declared skills/tools/model/isolation;
+ *   3. states explicit enforcement levels: `declared` / `visible` are
+ *      configuration facts, `unverified` marks what only a runtime could settle.
  *
- * Implemented now: environment/path resolution, existence checks, report
- * rendering, readOnly guarantee. Not implemented yet: YAML parsing, tool
- * attribution, skill visibility, token estimation (presets stays empty).
+ * What it never does: write to disk, evaluate `!!js`, boot an app profile,
+ * restart a service, or invent a number. `tools.count` is always `null` because
+ * the real tool set is a runtime fact.
  */
 
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import process from 'node:process';
 
 import {
   PathError,
   assertProfileExists,
-  fileState,
   resolveProfilePatchPath,
   type Env,
 } from '../lib/paths.ts';
+import { composeProfile, type ComposeOptions, type ComposeResult } from '../lib/compose.ts';
+import { buildPresetReports } from '../lib/presets.ts';
 import { formatReport, type CheckReport, type Format } from '../lib/report.ts';
 
 export type CheckOptions = {
@@ -27,45 +35,104 @@ export type CheckOptions = {
   env?: Env;
   /** Injectable clock, keeps output deterministic in tests. */
   now?: () => Date;
+  /** Test seam: composition options (engine runner, engine path, temp dir). */
+  compose?: Omit<ComposeOptions, 'profile' | 'env'>;
 };
 
-/** Build the v0 report (no YAML parsing yet, so presets is always empty). */
-export function buildReport(
-  profile: string,
-  now: () => Date = () => new Date(),
-): CheckReport {
+/** sha256 of a file, or null when it cannot be read. */
+export function sha256File(filePath: string): string | null {
+  try {
+    return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+  } catch {
+    return null;
+  }
+}
+
+/** Assemble the report from a composition result. */
+export function buildReport(options: {
+  profile: string;
+  composition: ComposeResult;
+  env?: Env;
+  now?: () => Date;
+}): CheckReport {
+  const env = options.env ?? process.env;
+  const composition = options.composition;
+  const { presets, skipped, missing } = buildPresetReports(composition.tree, {
+    managedPresetIds: composition.managedPresetIds,
+    env,
+    profile: options.profile,
+    enginePath: composition.engine,
+  });
+
+  const metaNotes: string[] = [];
+  metaNotes.push(
+    composition.source === 'composed'
+      ? 'source=composed: дерево получено из --dump-config движка на зеркале профиля; !!js не вычислялся'
+      : 'source=profile-only: движок недоступен, дерево собрано упрощённым алгоритмом (не полное дерево движка)',
+  );
+  metaNotes.push('tools.count=null: фактический набор инструментов не выводится из конфигурации, требуется runtime');
+  metaNotes.push('enforcement: declared/visible — из конфигурации; verified в этой версии не выставляется');
+  if (composition.unknownTags.length > 0) {
+    const tags = [...new Set(composition.unknownTags.map((tag) => tag.tag))].join(', ');
+    metaNotes.push(`неизвестные YAML-теги сохранены как сырые значения: ${tags}`);
+  }
+  if (skipped.length > 0) {
+    metaNotes.push(
+      `поставленные бандлом пресеты, которых не касается профильный слой, в отчёт не включены: ${skipped.join(', ')}`,
+    );
+  }
+  if (missing.length > 0) {
+    metaNotes.push(`профильный слой объявляет пресеты, которых нет в дереве: ${missing.join(', ')}`);
+  }
+  metaNotes.push(...composition.notes);
+
   return {
-    profile,
-    generatedAt: now().toISOString(),
-    presets: [],
-    meta: { readOnly: true },
+    profile: options.profile,
+    generatedAt: (options.now ?? (() => new Date()))().toISOString(),
+    source: composition.source,
+    presets,
+    meta: { readOnly: true, notes: metaNotes },
   };
 }
 
 /**
  * Run `check`: prints the report to stdout, diagnostics to stderr.
- * Returns the process exit code (0 on success, 1 on a readable path error).
- * Throws only for unexpected programming errors.
+ * @returns the process exit code (0 on success, 1 on a readable path error).
  */
 export function runCheck(options: CheckOptions): number {
   const env = options.env ?? process.env;
   const now = options.now ?? (() => new Date());
+  const patchPath = resolveProfilePatchPath(options.profile, env);
 
   try {
     assertProfileExists(options.profile, env);
-    const patch = fileState(resolveProfilePatchPath(options.profile, env));
+    const hashBefore = sha256File(patchPath);
 
-    // Diagnostics go to stderr so that --format json keeps stdout machine-clean.
-    if (patch.exists) {
-      process.stderr.write(
-        `note: patch ${patch.path} найден${patch.bytes === null ? '' : ` (${patch.bytes} байт)`}, разбор YAML в v0 не реализован\n`,
-      );
-    } else {
-      process.stderr.write(`warning: patch не найден: ${patch.path}\n`);
+    const composition = composeProfile({
+      ...options.compose,
+      profile: options.profile,
+      env,
+    });
+
+    const report = buildReport({ profile: options.profile, composition, env, now });
+
+    for (const line of composition.diagnostics) process.stderr.write(`note: ${line}\n`);
+    if (composition.engine === null) {
+      process.stderr.write('warning: движок DSH не найден, отчёт помечен source=profile-only\n');
     }
-    process.stderr.write('note: readOnly=true, на диск ничего не записано\n');
 
-    const report = buildReport(options.profile, now);
+    const hashAfter = sha256File(patchPath);
+    if (hashBefore !== hashAfter) {
+      process.stderr.write(
+        `error: профильный патч изменился во время проверки (${hashBefore ?? 'нет'} → ${hashAfter ?? 'нет'})\n`,
+      );
+      return 1;
+    }
+    process.stderr.write(
+      `note: readOnly=true, sha256 профильного патча до/после совпадает: ${hashAfter ?? 'файл отсутствует'}\n`,
+    );
+
+    // Diagnostics stay on stderr so that --format json keeps stdout machine-clean.
     process.stdout.write(`${formatReport(report, options.format)}\n`);
     return 0;
   } catch (error) {
