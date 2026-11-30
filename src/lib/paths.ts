@@ -57,6 +57,17 @@ export function resolveDshHome(env: Env = process.env): string {
   return path.resolve(candidate);
 }
 
+/**
+ * Resolve the agents home: $DSH_AGENTS_HOME -> $HOME/.agents.
+ * Mirrors `resolveAgentsHome` from `@deepseek-ai/dsh-home-paths`, which the
+ * engine's skill-filesystem uses for its `user-agents` skill root.
+ */
+export function resolveAgentsHome(env: Env = process.env): string {
+  const raw = env.DSH_AGENTS_HOME?.trim();
+  if (raw !== undefined && raw.length > 0) return path.resolve(expandTilde(raw, env));
+  return path.join(homeDir(env), '.agents');
+}
+
 /** True when the string is a safe single-segment profile name. */
 export function isValidProfileName(name: string): boolean {
   const value = (name ?? '').trim();
