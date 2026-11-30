@@ -18,7 +18,12 @@ import type { Context } from '@deepseek-ai/cordis';
 import { runCheckQuery, type BridgeDeps } from './cli-bridge.ts';
 import { buildOverview, type ScreenModel } from './view.ts';
 
-/** One overview request: both fields are optional pass-throughs to `check`. */
+/**
+ * Wire arguments of {@link DshControlService.overview}, by parameter name.
+ *
+ * Every field is optional: the page calls `overview()` with none of them, and the
+ * CLI then uses its own defaults.
+ */
 export type OverviewRequest = {
   preset?: string | null;
   ledger?: string | null;
@@ -47,13 +52,21 @@ export class DshControlService extends TypertRemoteService {
 
   /**
    * Read the current capability overview.
-   * @param request - optional preset / ledger / profile pass-through to `check`.
+   *
+   * The parameters are positional on purpose: the typert gateway discovers a
+   * source-mode method by reading its JavaScript signature, and refuses an object
+   * parameter, a default or a rest argument ("must use unique identifier
+   * parameters"). `overview(request = {})` would therefore mount and then fail
+   * every call with `gateway/signature-invalid`.
+   * @param preset - report only this preset (`check --preset`).
+   * @param ledger - measured journal (`check --ledger`); absent uses the default.
+   * @param profile - profile name (`check --profile`); absent uses the CLI default.
    * @returns the screen model, or the bridge failure verbatim.
    */
-  overview(request: OverviewRequest = {}): Promise<OverviewAnswer> {
+  overview(preset?: string | null, ledger?: string | null, profile?: string | null): Promise<OverviewAnswer> {
     const deps: BridgeDeps = { env: process.env };
     return runCheckQuery(
-      { preset: request.preset ?? null, ledger: request.ledger ?? null, profile: request.profile ?? null },
+      { preset: preset ?? null, ledger: ledger ?? null, profile: profile ?? null },
       deps,
     ).then((result) => {
       if (!result.ok) {
