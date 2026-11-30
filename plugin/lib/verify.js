@@ -7,7 +7,7 @@
  */
 
 import { expandPolicy, partitionPolicies } from './policy.js'
-                                                                   
+                                                                                   
 
 /** Names the tool registry had for one preset, as saved from a live session. */
                                                
@@ -20,6 +20,8 @@ import { expandPolicy, partitionPolicies } from './policy.js'
                  
                 
                      
+                                                                       
+                           
  
 
 /** The whole report. */
@@ -101,7 +103,7 @@ export function verifyPolicies(
   for (const [preset, names] of Object.entries(dump)) {
     const policy = valid[preset]
     if (policy === undefined) {
-      rows.push({ preset, tools: names.length, policy: undefined, allow: [], deny: [], unmatched: [] })
+      rows.push({ preset, tools: names.length, policy: undefined, allow: [], deny: [], unmatched: [], aliases: [] })
       continue
     }
     const expansion = expandPolicy(policy, names)
@@ -112,6 +114,7 @@ export function verifyPolicies(
       allow: expansion.allow,
       deny: expansion.deny,
       unmatched: expansion.unmatched,
+      aliases: expansion.aliases,
     })
   }
   const missingPresets = Object.keys(valid).filter(preset => !(preset in dump))
@@ -163,6 +166,17 @@ export function formatReport(report              , options                      
   }
   lines.push('')
   lines.push(`totals: presets=${report.totals.presets} policies=${report.totals.policies} deny=${report.totals.deny} allow=${report.totals.allow} unmatched=${report.totals.unmatched}`)
+
+  const aliasRows = report.presets.filter(row => row.aliases.length > 0)
+  if (aliasRows.length > 0) {
+    lines.push('')
+    lines.push('aliases (expanded to patterns before matching):')
+    for (const row of aliasRows) {
+      for (const entry of row.aliases) {
+        lines.push(`  ${row.preset}: ${entry.alias} -> ${entry.patterns.join(', ')}`)
+      }
+    }
+  }
 
   const unmatchedRows = report.presets.filter(row => row.unmatched.length > 0)
   if (unmatchedRows.length > 0) {

@@ -57,6 +57,87 @@ export interface PolicyProblem {
   message: string
 }
 
+/**
+ * Service alias for "the whole MCP surface of a role".
+ *
+ * `mcp__*` only reaches the tools of MCP *servers*. The MCP client also
+ * registers three native resource tools (`list_mcp_resources`,
+ * `list_mcp_resource_templates`, `read_mcp_resource`) that are visible to every
+ * agent and let the model enumerate servers and read their resources, so a
+ * policy that wants "this role has no MCP" must cover them as well.
+ */
+export const MCP_ALIAS = '$mcp'
+
+/** What {@link MCP_ALIAS} expands to, in this order. */
+export const MCP_ALIAS_PATTERNS: readonly string[] = [
+  'mcp__*',
+  'list_mcp_resources',
+  'list_mcp_resource_templates',
+  'read_mcp_resource',
+]
+
+/**
+ * Every service alias, keyed by its token. Aliases start with `$` so they can
+ * never collide with a tool name or a glob (no tool name starts with `$`).
+ */
+export const ALIASES: Readonly<Record<string, readonly string[]>> = {
+  [MCP_ALIAS]: MCP_ALIAS_PATTERNS,
+}
+
+/** Whether a pattern is written as a service alias (`$…`). */
+export function isAlias(pattern: string): boolean {
+  return pattern.startsWith('$')
+}
+
+/** Whether a pattern is a *known* service alias. */
+export function isKnownAlias(pattern: string): boolean {
+  return Object.hasOwn(ALIASES, pattern)
+}
+
+/**
+ * Expand service aliases in one pattern list, preserving order.
+ *
+ * Unknown `$…` tokens are left verbatim here — {@link validatePolicies} rejects
+ * them, so a typo can never silently become a no-op pattern. This function is
+ * also called from the runtime path (late MCP names), where only validated
+ * policies ever arrive.
+ * @param patterns - `allow` or `deny` list as written in the policy.
+ * @returns the same list with every alias replaced by its patterns.
+ */
+export function expandPatterns(patterns: readonly string[]): string[] {
+  const expanded: string[] = []
+  for (const pattern of patterns) {
+    if (typeof pattern !== 'string') continue
+    const replacement = Object.hasOwn(ALIASES, pattern) ? ALIASES[pattern] : undefined
+    if (replacement === undefined) expanded.push(pattern)
+    else expanded.push(...replacement)
+  }
+  return expanded
+}
+
+/** One alias used by a policy list, with the patterns it stood for. */
+export interface AliasExpansion {
+  alias: string
+  patterns: readonly string[]
+}
+
+/**
+ * Aliases used by one pattern list, for diagnostics (`verify`, logs). Duplicate
+ * uses of the same alias are reported once.
+ * @param patterns - `allow` or `deny` list as written in the policy.
+ * @returns one entry per distinct known alias, in policy order.
+ */
+export function aliasExpansions(patterns: readonly string[]): AliasExpansion[] {
+  const seen = new Set<string>()
+  const expansions: AliasExpansion[] = []
+  for (const pattern of patterns) {
+    if (typeof pattern !== 'string' || seen.has(pattern) || !Object.hasOwn(ALIASES, pattern)) continue
+    seen.add(pattern)
+    expansions.push({ alias: pattern, patterns: ALIASES[pattern] as readonly string[] })
+  }
+  return expansions
+}
+
 /** Result of expanding one policy against one name set. */
 export interface Expansion {
   /** Filter to pass to `restrict`, or undefined when nothing would change. */
@@ -71,6 +152,8 @@ export interface Expansion {
   unmatchedDeny: string[]
   /** Union of both unmatched lists, in policy order. */
   unmatched: string[]
+  /** Service aliases this policy used, with the patterns they expanded to. */
+  aliases: AliasExpansion[]
 }
 
 /** Dependencies of {@link createToolVisibility}. */
@@ -182,7 +265,20 @@ export function validatePolicies(policies: Record<string, Policy>): PolicyProble
     if ((policy.allow?.length ?? 0) === 0 && (policy.deny?.length ?? 0) === 0) {
       problems.push({ preset, message: 'a policy must declare a non-empty `allow` and/or `deny`' })
     }
-    for (const pattern of [...policy.allow ?? [], ...policy.deny ?? []]) {
+    const declared = [...policy.allow ?? [], ...policy.deny ?? []]
+    // Non-string entries were already reported above; skip them here so one
+    // malformed row cannot turn validation into a throw.
+    const unknownAliases = declared.filter(
+      pattern => typeof pattern === 'string' && isAlias(pattern) && !isKnownAlias(pattern),
+    )
+    if (unknownAliases.length > 0) {
+      const known = Object.keys(ALIASES).join(', ')
+      problems.push({
+        preset,
+        message: `unknown alias ${unknownAliases.map(pattern => `\`${pattern}\``).join(', ')}; known aliases: ${known}`,
+      })
+    }
+    for (const pattern of expandPatterns(declared)) {
       if (pattern === RESERVED) {
         problems.push({ preset, message: `\`${RESERVED}\` is the reserved PTC transport name and cannot be restricted` })
       }
@@ -214,8 +310,11 @@ function expand(patterns: readonly string[], names: readonly string[]): {
   matched: string[]
   unmatched: string[]
 } {
-  const matched = names.filter(name => matchesAny(name, patterns))
-  const unmatched = patterns.filter(pattern => !names.some(name => matchesAny(name, [pattern])))
+  // Aliases are resolved first: `$mcp` is never a glob and never reaches the
+  // matcher, so it cannot be reported as an unmatched pattern itself.
+  const resolved = expandPatterns(patterns)
+  const matched = names.filter(name => matchesAny(name, resolved))
+  const unmatched = resolved.filter(pattern => !names.some(name => matchesAny(name, [pattern])))
   return { matched, unmatched }
 }
 
@@ -241,6 +340,10 @@ export function expandPolicy(policy: Policy, names: readonly string[]): Expansio
   if (deny !== undefined && deny.matched.length > 0) filter.deny = deny.matched
   const unmatchedAllow = allow?.unmatched ?? []
   const unmatchedDeny = deny?.unmatched ?? []
+  const aliases = aliasExpansions(allowPatterns ?? [])
+  for (const entry of aliasExpansions(denyPatterns ?? [])) {
+    if (!aliases.some(known => known.alias === entry.alias)) aliases.push(entry)
+  }
   return {
     ...filter.allow !== undefined || filter.deny !== undefined ? { filter } : {},
     allow: allow?.matched ?? [],
@@ -248,6 +351,7 @@ export function expandPolicy(policy: Policy, names: readonly string[]): Expansio
     unmatchedAllow,
     unmatchedDeny,
     unmatched: [...unmatchedAllow, ...unmatchedDeny],
+    aliases,
   }
 }
 
@@ -353,7 +457,9 @@ export function createToolVisibility(transport: VisibilityTransport): ToolVisibi
 
     const denyPatterns = record.policy.deny
     if (denyPatterns === undefined || denyPatterns.length === 0) return
-    const denied = fresh.filter(name => matchesAny(name, denyPatterns))
+    // Aliases are expanded here too, otherwise a late `mcp__…` name would slip
+    // past a `$mcp` deny that the initial pass already understood.
+    const denied = fresh.filter(name => matchesAny(name, expandPatterns(denyPatterns)))
     if (denied.length === 0) return
 
     try {

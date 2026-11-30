@@ -1,11 +1,14 @@
 # Example role policy for the five team presets. Mount it as the config of the
 # `tool-visibility` row (see plugin/README.md); chief deliberately has none.
+# `$mcp` is a service alias: it expands to `mcp__*` plus the three native MCP
+# resource tools (`list_mcp_resources`, `list_mcp_resource_templates`,
+# `read_mcp_resource`), so a role really sees no MCP at all.
 policies:
   researcher:
-    deny: ["mcp__*"]
+    deny: ["$mcp"]
   coder:
-    deny: ["mcp__*"]
+    deny: ["$mcp"]
   analyst:
-    deny: ["mcp__*"]
+    deny: ["$mcp"]
   tester:
-    deny: ["mcp__*"]
+    deny: ["$mcp"]

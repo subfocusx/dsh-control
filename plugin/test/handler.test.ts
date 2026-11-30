@@ -85,7 +85,57 @@ test('the CLI prints the expected expansion for researcher and chief', () => {
     '--names', fixture,
     '--policies', path.join(here, 'fixtures', 'policies.example.yml'),
   ], { encoding: 'utf8' })
-  assert.match(output, /researcher\s+218\s+yes\s+141/)
+  // The shipped example denies `$mcp`: 141 MCP-server tools plus the three
+  // native MCP *resource* tools = 144 names per masked preset.
+  assert.match(output, /researcher\s+218\s+yes\s+144/)
   assert.match(output, /chief\s+229\s+no\s+0/)
-  assert.match(output, /totals: presets=5 policies=4 deny=564/)
+  assert.match(output, /totals: presets=5 policies=4 deny=576/)
+  // The alias must be shown already expanded, not as an opaque token.
+  assert.match(output, /aliases \(expanded to patterns before matching\):/)
+  assert.match(output, /researcher: \$mcp -> mcp__\*, list_mcp_resources, list_mcp_resource_templates, read_mcp_resource/)
+})
+
+test('$mcp in deny removes the MCP servers and the three native resource tools', () => {
+  const policies = readPolicies({
+    policies: {
+      researcher: { deny: ['$mcp'] },
+      coder: { deny: ['$mcp'] },
+      analyst: { deny: ['$mcp'] },
+      tester: { deny: ['$mcp'] },
+    },
+  })
+  assert.deepEqual(readPolicies({ policies }), policies)
+  const report = verifyPolicies(dump, policies)
+  const byPreset = new Map(report.presets.map(row => [row.preset, row]))
+  const native = ['list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource']
+  for (const preset of ['researcher', 'coder', 'analyst', 'tester']) {
+    const row = byPreset.get(preset)
+    assert.ok(row !== undefined)
+    assert.equal(row.deny.length, 144, `${preset}: 141 mcp__* + 3 native MCP-resource tools`)
+    assert.equal(row.deny.filter(name => !name.startsWith('mcp__')).length, 3)
+    for (const name of native) assert.ok(row.deny.includes(name), `${preset}: ${name} must be denied`)
+    assert.deepEqual(row.unmatched, [])
+    assert.deepEqual(row.aliases, [{ alias: '$mcp', patterns: ['mcp__*', 'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource'] }])
+  }
+  assert.equal(byPreset.get('chief')?.policy, undefined)
+  assert.equal(byPreset.get('chief')?.deny.length, 0)
+  assert.deepEqual(report.missingPresets, [])
+  assert.deepEqual(report.problems, [])
+  assert.equal(report.totals.deny, 576)
+
+  // The visible remainder after `$mcp` is exactly the set D0 measured.
+  const researchRow = byPreset.get('researcher')
+  assert.equal(dump.researcher?.length, 218)
+  assert.equal((dump.researcher?.length ?? 0) - (researchRow?.deny.length ?? 0), 74)
+})
+
+test('an unknown alias is a validation problem, not an empty mask', () => {
+  const report = verifyPolicies(dump, { researcher: { deny: ['$mcpp'] } })
+  assert.equal(report.presets.find(row => row.preset === 'researcher')?.policy, undefined)
+  assert.equal(report.presets.find(row => row.preset === 'researcher')?.deny.length, 0)
+  assert.equal(report.problems.length, 1)
+  assert.match(report.problems[0]?.message ?? '', /unknown alias `\$mcpp`/)
+  assert.match(report.problems[0]?.message ?? '', /known aliases: \$mcp/)
+  assert.match(formatReport(report), /rejected policies:/)
+  assert.match(formatReport(report), /unknown alias/)
 })

@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  ALIASES,
+  MCP_ALIAS,
+  MCP_ALIAS_PATTERNS,
+  aliasExpansions,
   createToolVisibility,
+  expandPatterns,
   expandPolicy,
+  isAlias,
   normalizeConfig,
   partitionPolicies,
   validatePolicies,
@@ -238,4 +244,98 @@ test('an agent without a preset or without a policy is untouched', () => {
   visibility.onAgentCreated({ agent: {} })
   assert.deepEqual(registry.calls, [])
   assert.deepEqual(visibility.snapshot(), [])
+})
+
+test('$mcp is a service alias over the whole MCP surface', () => {
+  assert.equal(MCP_ALIAS, '$mcp')
+  assert.deepEqual(MCP_ALIAS_PATTERNS, [
+    'mcp__*',
+    'list_mcp_resources',
+    'list_mcp_resource_templates',
+    'read_mcp_resource',
+  ])
+  assert.deepEqual(ALIASES, { $mcp: MCP_ALIAS_PATTERNS })
+  assert.equal(isAlias('$mcp'), true)
+  assert.equal(isAlias('mcp__*'), false)
+  assert.deepEqual(expandPatterns(['$mcp']), [...MCP_ALIAS_PATTERNS])
+  // Order is preserved and normal globs are untouched.
+  assert.deepEqual(expandPatterns(['tool-*', '$mcp', 'read']), ['tool-*', ...MCP_ALIAS_PATTERNS, 'read'])
+  assert.deepEqual(aliasExpansions(['tool-*', '$mcp', '$mcp']), [{ alias: '$mcp', patterns: MCP_ALIAS_PATTERNS }])
+  assert.deepEqual(aliasExpansions(['tool-*']), [])
+})
+
+test('$mcp expands in deny and in allow, combined with ordinary globs', () => {
+  const names = [
+    'tool-fs', 'read', 'write', 'bash',
+    'mcp__bitwarden__status',
+    'list_mcp_resources', 'list_mcp_resource_templates', 'read_mcp_resource',
+    'skill',
+  ]
+  const denied = expandPolicy({ deny: ['$mcp'] }, names)
+  assert.deepEqual(denied.deny, [
+    'mcp__bitwarden__status',
+    'list_mcp_resources',
+    'list_mcp_resource_templates',
+    'read_mcp_resource',
+  ])
+  assert.deepEqual(denied.unmatched, [])
+  assert.deepEqual(denied.aliases, [{ alias: '$mcp', patterns: MCP_ALIAS_PATTERNS }])
+
+  const combined = expandPolicy({ deny: ['$mcp', 'ski*'] }, names)
+  assert.deepEqual(combined.deny, [...denied.deny, 'skill'])
+  assert.deepEqual(combined.unmatched, [])
+
+  // `allow: ["$mcp"]` keeps exactly the MCP surface (what chief would need).
+  const allowed = expandPolicy({ allow: ['$mcp'] }, names)
+  assert.deepEqual(allowed.allow, denied.deny)
+  assert.deepEqual(allowed.filter, { allow: denied.deny })
+
+  // Both lists in one policy: `$mcp` resolves independently in each.
+  const both = expandPolicy({ allow: ['read', '$mcp'], deny: ['$mcp'] }, names)
+  assert.deepEqual(both.filter, { allow: ['read', ...denied.deny], deny: denied.deny })
+})
+
+test('an unknown $… token fails validation with a readable message', () => {
+  const problems = validatePolicies({
+    typo: { deny: ['$mcpp'] },
+    dollarShell: { deny: ['$HOME'] },
+    fine: { deny: ['$mcp'] },
+    mixed: { allow: ['$mcp'], deny: ['mcp__*'] },
+  })
+  const byPreset = new Map(problems.map(problem => [problem.preset, problem.message]))
+  assert.match(byPreset.get('typo') ?? '', /unknown alias `\$mcpp`/)
+  assert.match(byPreset.get('typo') ?? '', /known aliases: \$mcp/)
+  assert.match(byPreset.get('dollarShell') ?? '', /unknown alias `\$HOME`/)
+  assert.equal(byPreset.has('fine'), false)
+  assert.equal(byPreset.has('mixed'), false)
+  // A rejected row is dropped whole, so a half-valid alias policy never applies.
+  const { valid } = partitionPolicies({ typo: { deny: ['$mcpp'] }, fine: { deny: ['$mcp'] } })
+  assert.deepEqual(Object.keys(valid), ['fine'])
+  // The token is not silently treated as a glob that matches nothing.
+  const expansion = expandPolicy({ deny: ['$mcpp'] }, ['tool-fs'])
+  assert.deepEqual(expansion.deny, [])
+  assert.deepEqual(expansion.unmatched, ['$mcpp'])
+})
+
+test('a late MCP tool is denied under $mcp', () => {
+  const registry = registryDouble({ global: ['tool-fs', 'list_mcp_resources'] })
+  const logger = recordingLogger()
+  const visibility = createToolVisibility({
+    registryOf: () => registry.tools,
+    logger: logger.log,
+    policies: { researcher: { deny: ['$mcp'] } },
+    onUnknown: 'match',
+    presetIdOf: () => 'researcher',
+  })
+  visibility.onAgentCreated({ agent: {} })
+  assert.deepEqual(registry.calls, [{ deny: ['list_mcp_resources'] }])
+
+  registry.addScoped('mcp__late__ping')
+  visibility.onToolsChange()
+  assert.deepEqual(registry.calls[1], { deny: ['mcp__late__ping'] })
+
+  // A late non-MCP tool stays visible.
+  registry.addScoped('tool-fs-search')
+  visibility.onToolsChange()
+  assert.equal(registry.calls.length, 2)
 })
