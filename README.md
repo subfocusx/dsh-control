@@ -1,8 +1,8 @@
 # dsh-control
 
-CLI для управления возможностями агентских пресетов **DeepSeek Harness (DSH)**: какие инструменты и скиллы видит каждый пресет, откуда они берутся, что из этого проверено, а что ещё нет — и, начиная со следующей версии, безопасная правка профильного `cordis.patch.yml`.
+CLI для управления возможностями агентских пресетов **DeepSeek Harness (DSH)**: какие инструменты и скиллы видит каждый пресет, откуда они берутся, что из этого проверено, а что ещё нет — и безопасная правка профильного `cordis.patch.yml`.
 
-**Статус: v0, пакет A (диагностика), первая половина.** `check` собирает дерево профиля движком, разбирает пресеты, сканирует пулы скиллов и печатает стабильный отчёт в `table` и `json`. Записи на диск по-прежнему нет.
+**Статус: v0, пакеты A (диагностика) и B (write-layer).** `check` собирает дерево профиля движком, разбирает пресеты, сканирует пулы скиллов и печатает стабильный отчёт в `table` и `json`. `plan` / `apply` / `diff` / `rollback` правят профильный патч точечно, с гейтом валидации, бэкапом и побайтовым откатом. Запись по умолчанию разрешена только в **копию** профиля.
 
 ## Зачем
 
@@ -77,6 +77,81 @@ meta
 
 `verified` в этой версии не выставляется никогда: он требует замера в рантайме (пакет A1 из [docs/v0-plan.md](docs/v0-plan.md)).
 
+## Write-layer: `plan` / `apply` / `diff` / `rollback`
+
+Write-layer меняет **один слой** — `profiles/<p>/cordis.patch.yml` — и только в копии профиля. Живой профиль не трогается без явного `--i-know`; сервисы не перезапускаются, systemd не затрагивается.
+
+### Интент
+
+Интент — JSON-файл со списком операций. Схема проверяется целиком до правки: неизвестная операция, неизвестное поле, пустая строка или неверный тип — понятная ошибка и код 2, файл не изменяется.
+
+```json
+{
+  "ops": [
+    {"op": "setPresetSkillDirs", "preset": "researcher", "dirs": ["/a", "/b"]},
+    {"op": "addPresetPluginRow", "preset": "coder",
+     "row": {"id": "tool-todo", "name": "@deepseek-ai/dsh-tool-todo", "config": {"allowParallelInProgress": true}},
+     "position": 3},
+    {"op": "setPresetRowConfigField", "preset": "researcher", "row": "tool-web",
+     "path": "searchMaxResults", "value": 10},
+    {"op": "removePresetPluginRow", "preset": "researcher", "row": "tool-web"},
+    {"op": "setSubagentAgentOption", "row": "tool-researcher",
+     "provider": "opencode-go", "model": "deepseek-v4.1-flash", "reasoningEffort": "low"}
+  ]
+}
+```
+
+| Операция | Что делает | Идемпотентность |
+|---|---|---|
+| `setPresetSkillDirs` | заменяет `customSkillDirs` строки `skill-filesystem`; создаёт строку, если её нет | тот же список → пустой дифф |
+| `addPresetPluginRow` | вставляет строку в `config.plugins` (по умолчанию в конец, `position` — индекс) | та же строка с тем же `id` и содержимым → пустой дифф; другая строка с тем же `id` — ошибка, а не перезапись |
+| `setPresetRowConfigField` | меняет одно поле `config` строки по dot path | то же значение → пустой дифф |
+| `removePresetPluginRow` | удаляет строку по `id` | отсутствует → пустой дифф |
+| `setSubagentAgentOption` | меняет `agentOptions.provider/model/reasoningEffort` строки `tool-subagent` | те же значения → пустой дифф |
+
+`!!js` в интенте можно задать как `{"__js": "ctx.some.value"}`: значение станет настоящим `!!js`-скаляром, а не строкой. Существующие `!!js`-выражения не вычисляются и не переписываются.
+
+### Что печатает `plan`
+
+`plan` **ничего не пишет**. Он печатает два диффа:
+
+1. **файл** — обычный unified diff только по строкам целевого `cordis.patch.yml`;
+2. **собранное дерево** — до/после: список пресетов и ключевые поля (`order`, `plugins`, `skillDirs`, маршрутизация `tool-subagent`).
+
+```bash
+cp -a ~/.dsh/profiles/web /tmp/wl-copy
+node src/cli.ts plan --intent /tmp/intent.json --profile web --target-copy /tmp/wl-copy
+```
+
+Правка идёт через Document API `yaml`, поэтому комментарии, пустые строки и кавычки вне изменённого узла остаются побайтово теми же; `config` строки не пересобирается из объекта — меняется ровно целевое поле, остальные (включая неизвестные) сохраняются.
+
+### Что гарантирует `apply`
+
+Порядок: интент → операции над документом → дифф → **гейт валидации** → бэкап → атомарная запись.
+
+- **Гейт.** Кандидат кладётся в одноразовое зеркало копии профиля и прогоняется движком: `--dump-config` (композиция всех слоёв) и `--dump-config-schema` (схема профиля). Любая ошибка → код 2, файл не изменён, дифф не применён, stderr движка печатается целиком.
+  - Пре-существующие ошибки схемы (в живом профиле это, например, `unrecognized Loader tree carrier` на каждой строке пресета — схема движка не спускается в `config.plugins[]` пресета) не блокируют запись: baseline прогоняется тем же движком, и гейт сравнивает диагностики. Новые ошибки блокируют.
+  - Дополнительно write-layer проверяет типы тех полей, которые сам умеет писать (`order` — число, флаги `tool-fs` — boolean, `customSkillDirs` — массив строк и т.д.). Это ловит `order: "не число"`, которое схема движка внутри пресета не видит.
+- **Бэкап.** Перед записью файл копируется в `<каталог профиля>/backups/cordis.patch.yml.bak-dshcontrol-<timestamp>`; хранится не больше 20 бэкапов, старые удаляются.
+- **Атомарность.** Временный файл рядом с целевым → `fsync` → `rename`. Падение до `rename` не меняет целевой файл и не оставляет temp-файла.
+- **Отчёт.** `--format json` печатает `{applied, ops[], gate:{dumpConfig, dumpConfigSchema, treeRows}, backup, sha256Before, sha256After}` плюс `fileDiff`/`treeDiff`; в `table` те же факты строками.
+
+Идемпотентный повтор: `applied: false`, `backup: null`, sha256 не меняется. Гейт при этом всё равно прогоняется — текущий файл обязан быть валидным.
+
+### Почему по умолчанию только копия
+
+Правка профильного патча через HMR применяется к живым сессиям: инцидент из [docs/v0-plan.md](docs/v0-plan.md) — после правки пресета из сессии исчез `bash`. Поэтому `apply` и `rollback` требуют явный `--target-copy <каталог>`; если этот каталог (в том числе через симлинк) совпадает с живым `~/.dsh/profiles/<p>`, команда отказывает с кодом 2. Осознанная запись в живой профиль — только с `--i-know`.
+
+### `diff` и `rollback`
+
+```bash
+node src/cli.ts diff --last --profile web --target-copy /tmp/wl-copy
+node src/cli.ts rollback --last --profile web --target-copy /tmp/wl-copy
+node src/cli.ts rollback --to /tmp/wl-copy/backups/cordis.patch.yml.bak-dshcontrol-... --target-copy /tmp/wl-copy
+```
+
+`diff` сравнивает текущий файл с самым новым бэкапом. `rollback` восстанавливает бэкап побайтово (temp + `rename`) и проверяет, что sha256 результата совпадает с sha256 бэкапа; при расхождении — код 1. `--last` и `--to` взаимоисключающие.
+
 ## Требования
 
 - Node.js **>= 22.6** (TypeScript-файлы запускаются напрямую, сборка не нужна). Проверено на Node 24.22.
@@ -92,6 +167,13 @@ node src/cli.ts --version
 node src/cli.ts check --profile web
 node src/cli.ts check --profile web --format json
 
+# write-layer: только копия профиля
+cp -a ~/.dsh/profiles/web /tmp/wl-copy
+node src/cli.ts plan   --intent /tmp/intent.json --profile web --target-copy /tmp/wl-copy
+node src/cli.ts apply  --intent /tmp/intent.json --profile web --target-copy /tmp/wl-copy
+node src/cli.ts diff   --last --profile web --target-copy /tmp/wl-copy
+node src/cli.ts rollback --last --profile web --target-copy /tmp/wl-copy
+
 # тесты (включая интеграционный прогон по живому профилю, если движок установлен)
 node --test
 # версия + check + тесты одной командой
@@ -103,6 +185,11 @@ npm run selfcheck
 | Опция | Значение |
 |---|---|
 | `--profile <name>` | имя профиля DSH, по умолчанию `web` |
+| `--target-copy <dir>` | каталог копии профиля — единственная цель записи |
+| `--intent <file>` | JSON-интент для `plan` и `apply` |
+| `--i-know` | разрешить запись в живой профиль (по умолчанию отказ) |
+| `--last` | `rollback`: последний бэкап; `diff`: последний бэкап |
+| `--to <file>` | `rollback`: конкретный файл бэкапа |
 | `--format table\|json` | формат отчёта, по умолчанию `table` |
 | `-h`, `--help` | справка |
 | `-v`, `--version` | версия |
@@ -122,9 +209,8 @@ npm run selfcheck
 | Код | Значение |
 |---|---|
 | `0` | успех |
-| `1` | ошибка выполнения (профиль не найден, патч изменился во время прогона) |
-| `2` | ошибка использования (неизвестная команда, опция или формат) |
-| `3` | команда ещё не реализована (`plan`, `apply`, `diff`, `rollback`) |
+| `1` | ошибка выполнения (I/O, профиль не найден, откат не совпал побайтово) |
+| `2` | ошибка использования, интента, цели или гейта: ничего не записано |
 
 ## Схема отчёта
 
@@ -184,7 +270,7 @@ npm run selfcheck
 
 ## План и границы
 
-Архитектура, разбивка на пакеты A–D и критерии приёмки v0 — в [docs/v0-plan.md](docs/v0-plan.md). Кратко: команды `check` → `plan` → `apply` → `diff` → `rollback`; целевой слой записи — только профильный `cordis.patch.yml`; живой профиль и home-слой вне v0.
+Архитектура, разбивка на пакеты A–D и критерии приёмки v0 — в [docs/v0-plan.md](docs/v0-plan.md). Кратко: команды `check` → `plan` → `apply` → `diff` → `rollback`; целевой слой записи — только профильный `cordis.patch.yml`; живой профиль и home-слой вне v0; применение к живой сессии и рестарт сервиса — только вручную оператором.
 
 ## Лицензия
 
