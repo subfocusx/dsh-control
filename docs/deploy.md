@@ -152,10 +152,13 @@ deploy` устанавливает пакет **до** гейта и прове�
 node src/cli.ts plan deploy --profile web
 
 # 2. прогнать на копии профиля (копия должна лежать как <root>/profiles/web:
-#    `dsh plugin --profile web` ищет профиль по $DSH_HOME, иначе пакет встанет не туда)
+#    `dsh plugin --profile web` ищет профиль по $DSH_HOME, иначе пакет встанет не туда).
+#    Копия вне $HOME: pnpm-флаги обязательны (см. «Установка пакета и pnpm»).
 mkdir -p /tmp/deploy-home/profiles
 cp -a ~/.dsh/profiles/web /tmp/deploy-home/profiles/web
-node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-home/profiles/web
+node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-home/profiles/web \
+  --pnpm-flag=--store-dir=/home/sfx/.local/share/pnpm/store \
+  --pnpm-flag=--package-import-method=copy
 
 # 3. живой профиль — только осознанно, с --i-know
 node src/cli.ts apply deploy --profile web --target-copy ~/.dsh/profiles/web --i-know
@@ -181,10 +184,77 @@ node src/cli.ts apply deploy --profile web --target-copy ~/.dsh/profiles/web --i
 Идемпотентность: повтор с теми же allow-списками даёт `applied: no`, ноль
 изменённых заглушек и **нового бэкапа не создаёт**.
 
+## Установка пакета и pnpm
+
+`dsh plugin --profile <p> add <repo>/plugin` — это pnpm внутри профиля: пакет
+`dsh-tool-visibility` попадает в `dependencies`, в `dsh.profile.bundles` и в
+`node_modules` профиля. pnpm запускается обычным `pnpm add`, поэтому все его
+проблемы наследуются деплоем.
+
+**Почему нужны флаги.** pnpm v12 в режиме `dsh plugin` **не читает `.npmrc` и
+`npm_config_*`**: конфиг он берёт из `pnpm-workspace.yaml`. Для копии профиля
+вне `$HOME` (например `/tmp/deploy-home/profiles/web`) pnpm выбирает store рядом
+с копией — `/tmp/.pnpm-store/v11` — и падает:
+
+```
+ERR_PNPM_UNEXPECTED_STORE  Unexpected store location
+код возврата 1
+```
+
+Править `pnpm-workspace.yaml` копии (или живого профиля) — не наш путь: этот
+файл не является слоем деплоя, а живой профиль менять нельзя. Единственный
+рабочий обход — **флаги CLI**, которые `apply deploy` передаёт в `dsh plugin`
+как есть:
+
+```bash
+dsh plugin --profile <p> add <pkg> --store-dir <path> --package-import-method=copy
+```
+
+Порядок важен только для читаемости: `--pnpm-flag` добавляются **после** пути
+пакета, `<pkg>` остаётся единственным позиционным аргументом, а pnpm принимает
+опции и после него.
+
+**Готовые рецепты.**
+
+Копия профиля вне `$HOME` (`/tmp`, другой диск) — store берём из домашнего
+каталога, импорт копированием (cross-device):
+
+```bash
+node src/cli.ts apply deploy --profile web \
+  --target-copy /tmp/deploy-home/profiles/web \
+  --pnpm-flag=--store-dir=/home/sfx/.local/share/pnpm/store \
+  --pnpm-flag=--package-import-method=copy
+```
+
+То же, если в выводе pnpm есть `operation-lock` или `/run/user` (pnpm не смог
+взять runtime-каталог пользователя):
+
+```bash
+XDG_RUNTIME_DIR=$HOME/.cache/xdg-runtime \
+node src/cli.ts apply deploy --profile web \
+  --target-copy /tmp/deploy-home/profiles/web \
+  --pnpm-flag=--store-dir=/home/sfx/.local/share/pnpm/store \
+  --pnpm-flag=--package-import-method=copy
+```
+
+Без `--pnpm-flag` pnpm возьмёт store по умолчанию: для профиля в `$HOME` это
+`~/.local/share/pnpm/store` и всё работает, для копии вне `$HOME` — падение
+`ERR_PNPM_UNEXPECTED_STORE`. `plan deploy` показывает, какие флаги будут
+переданы (строка `pnpm flags`, шаг `install-package`), и честно пишет
+«pnpm-флаги не заданы», если их нет.
+
+При падении установки `apply deploy` печатает код возврата, код ошибки pnpm
+(`ERR_PNPM_…` — отдельной строкой, чтобы его не срезал хвост), **хвост** stderr
+pnpm (последние строки, не весь вывод), готовую команду для ручного повтора и
+подсказку с рецептом выше; при симптоме `operation-lock`/`/run/user`
+добавляется строка про `XDG_RUNTIME_DIR`. Сообщение явно говорит, что пакет
+**не установлен**, а патч, заглушки и бэкап **не изменены**.
+
 ### Ошибки и откат внутри команды
 
-- установка не удалась → патч не тронут, команда печатает точную строку для
-  ручного повтора и код 1;
+- установка не удалась → пакет не установлен, патч/заглушки/бэкап не тронуты,
+  код 1; команда печатает код возврата, хвост stderr pnpm, точную строку для
+  ручного повтора и подсказку с `--pnpm-flag` (см. «Установка пакета и pnpm»);
 - гейт не прошёл → патч не тронут, заглушки не созданы, код 2; пакет
   **не удаляется автоматически**, команда печатает
   `dsh plugin --profile <p> remove dsh-tool-visibility`;
@@ -242,7 +312,8 @@ rm -rf ~/.dsh/profiles/web/skill-masks
 - **Установка зависит от pnpm.** `dsh plugin` — это pnpm внутри профиля; нужен
   шим (`~/.dsh/bin/pnpm`) в `PATH`, иначе код 127. Если pnpm жалуется на
   store/`ERR_PNPM_UNEXPECTED_STORE` (бывает при копии профиля в `/tmp`),
-  добавьте `--store-dir <store> --package-import-method=copy`.
+  передайте `--pnpm-flag=--store-dir=<store> --pnpm-flag=--package-import-method=copy`
+  (подробно — «Установка пакета и pnpm»).
 - **`--dump-config-schema`** на живом профиле уже даёт диагностики
   (например, строки `agent-preset` как «unrecognized Loader tree carrier»);
   гейт их не блокирует, блокируют только новые.

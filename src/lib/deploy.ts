@@ -22,6 +22,8 @@
  * everywhere they are printed.
  */
 
+import path from 'node:path';
+
 import { type Row } from './compose.ts';
 import { declarePresets } from './presets.ts';
 import {
@@ -105,6 +107,76 @@ export class DeployError extends Error {
     this.name = 'DeployError';
     this.code = code;
   }
+}
+
+/* --------------------------------------------------------------- pnpm flags */
+
+/** pnpm flag that points the install at an explicit content-addressable store. */
+export const PNPM_STORE_FLAG = '--store-dir';
+/** pnpm flag that copies instead of hard-linking from the store (cross-device safe). */
+export const PNPM_IMPORT_METHOD_FLAG = '--package-import-method=copy';
+
+/**
+ * Ordinary pnpm store location under `$HOME`.
+ *
+ * pnpm keeps `~/.local/share/pnpm/store` on Linux; the deployment prints that
+ * path in its bypass hint because a copy outside `$HOME` makes pnpm choose a
+ * store next to the copy (`/tmp/.pnpm-store`) and abort with
+ * `ERR_PNPM_UNEXPECTED_STORE`.
+ */
+export function defaultPnpmStore(home: string): string {
+  return path.join(home, '.local', 'share', 'pnpm', 'store');
+}
+
+/**
+ * pnpm error code of a failed install (`ERR_PNPM_UNEXPECTED_STORE`, …), or null.
+ *
+ * The code headline is the first thing pnpm prints and the first thing a tail
+ * cut loses, so the deployment prints it separately from the stderr tail.
+ */
+export function pnpmErrorCode(output: string): string | null {
+  const match = /ERR_PNPM_[A-Z0-9_]+/.exec(output);
+  return match === null ? null : match[0];
+}
+
+/** Last `lines` non-empty lines of a text, without trailing whitespace. */
+export function tailText(text: string, lines: number): string[] {
+  const all = text
+    .replaceAll('\r\n', '\n')
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim().length > 0);
+  return all.slice(-Math.max(1, lines));
+}
+
+/**
+ * Ready-to-paste bypass for a failed `pnpm` inside `dsh plugin add`.
+ *
+ * pnpm v12 in this mode ignores `.npmrc` and `npm_config_*` (the config comes
+ * from `pnpm-workspace.yaml`), so the only workable bypass is CLI flags; editing
+ * `pnpm-workspace.yaml` in a live profile is not acceptable. The
+ * `XDG_RUNTIME_DIR` note is added only when the output shows the runtime/lock
+ * symptom, so it does not become noise in every failure.
+ */
+export function pnpmInstallHints(options: { home: string; output: string; profile: string; pluginSource: string }): string[] {
+  const store = defaultPnpmStore(options.home);
+  const flags =
+    `--pnpm-flag=${PNPM_STORE_FLAG}=${store} ` +
+    `--pnpm-flag=${PNPM_IMPORT_METHOD_FLAG}`;
+  const hints = [
+    'подсказка: pnpm в этом режиме не читает .npmrc и npm_config_* (конфиг берётся из pnpm-workspace.yaml), ' +
+      `поэтому store задаётся только флагами CLI: ${flags}`,
+    `подсказка: та же установка с обходом: dsh plugin --profile ${options.profile} add ` +
+      `${options.pluginSource} ${PNPM_STORE_FLAG} ${store} ${PNPM_IMPORT_METHOD_FLAG}`,
+  ];
+  if (/operation-lock|\/run\/user/.test(options.output)) {
+    hints.push(
+      'подсказка: в выводе есть operation-lock или /run/user — pnpm не смог взять runtime-каталог ' +
+        'пользователя; задайте XDG_RUNTIME_DIR=<каталог, куда есть запись> (например, ' +
+        '$HOME/.cache/xdg-runtime) или запустите установку из обычной сессии пользователя',
+    );
+  }
+  return hints;
 }
 
 /* ------------------------------------------------------------------- policy */

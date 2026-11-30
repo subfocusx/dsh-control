@@ -49,9 +49,12 @@ import {
   deployRollback,
   globalFacts,
   planDeployMasks,
+  pnpmErrorCode,
+  pnpmInstallHints,
   presetDiffs,
   presetStates,
   readPolicyState,
+  tailText,
   type DeployGlobalFacts,
   type DeployMask,
   type DeployPolicyState,
@@ -85,6 +88,14 @@ export type DeployCommandOptions = {
   env?: Env;
   /** Plugin package directory; defaults to `<repo>/plugin`. */
   pluginSource?: string;
+  /**
+   * Extra pnpm flags appended after the package argument of
+   * `dsh plugin --profile <p> add <pkg>` (e.g. `--store-dir=<path>`).
+   *
+   * pnpm v12 ignores `.npmrc`/`npm_config_*` here, so a copy outside `$HOME`
+   * can only be installed with CLI flags.
+   */
+  pnpmFlags?: string[];
   now?: () => Date;
   /** Test seams, same shape as the write-layer commands. */
   enginePath?: string | null;
@@ -130,6 +141,16 @@ function pluginSourcePath(pluginSource: string | undefined): string {
   return path.resolve(here, '..', '..', DEPLOY_PLUGIN_DIR);
 }
 
+/**
+ * The install command as it is printed and executed.
+ *
+ * pnpm flags go **after** the package argument: `pnpm add <pkg> --store-dir=…`
+ * keeps `<pkg>` as the only positional argument and is accepted by pnpm.
+ */
+export function pluginAddCommand(profile: string, pluginSource: string, pnpmFlags: string[] = []): string {
+  return [`dsh plugin --profile ${profile} add ${pluginSource}`, ...pnpmFlags].join(' ');
+}
+
 function composePair(
   options: DeployCommandOptions,
   dir: string,
@@ -167,16 +188,23 @@ function buildSteps(options: {
   pluginSource: string;
   masks: DeployMask[];
   policyBefore: DeployPolicyState;
+  pnpmFlags?: string[];
 }): DeployStep[] {
+  const pnpmFlags = options.pnpmFlags ?? [];
   const steps: DeployStep[] = [
     {
       id: 'install-package',
       title: `установка пакета плагина ${DEPLOY_PLUGIN_PACKAGE}`,
-      command: `dsh plugin --profile ${options.profile} add ${options.pluginSource}`,
+      command: pluginAddCommand(options.profile, options.pluginSource, pnpmFlags),
       details: [
         'выполняет apply deploy; сам план ничего не устанавливает',
         'изменяет package.json (dependencies + dsh.profile.bundles) и node_modules профиля',
         'идемпотентно: если пакет уже в зависимостях и в node_modules, шаг пропускается',
+        pnpmFlags.length > 0
+          ? `pnpm-флаги (после пути пакета): ${pnpmFlags.join(' ')}`
+          : 'pnpm-флаги не заданы: pnpm возьмёт store по умолчанию ($HOME/.local/share/pnpm/store, ' +
+            'а для копии вне $HOME — рядом с копией, что даёт ERR_PNPM_UNEXPECTED_STORE); ' +
+            'обход — --pnpm-flag=--store-dir=<store> --pnpm-flag=--package-import-method=copy',
       ],
       changes: 'package.json, node_modules',
     },
@@ -404,6 +432,7 @@ export function runPlanDeploy(options: DeployCommandOptions): number {
       pluginSource: pluginSourcePath(options.pluginSource),
       masks: masks.masks,
       policyBefore,
+      ...(options.pnpmFlags === undefined ? {} : { pnpmFlags: options.pnpmFlags }),
     });
     const risks = deployRisks({
       patchPath: target.patchPath,
@@ -435,6 +464,7 @@ export function runPlanDeploy(options: DeployCommandOptions): number {
               rowId: DEPLOY_PLUGIN_ROW_ID,
               source: pluginSourcePath(options.pluginSource),
             },
+            pnpm: { flags: options.pnpmFlags ?? [] },
             steps,
             notDoing: deployNotDoing(),
             ops: applied.outcomes,
@@ -476,6 +506,13 @@ export function runPlanDeploy(options: DeployCommandOptions): number {
     );
     writeOut('mode         plan (ничего не записано; запись только через apply deploy)');
     writeOut(`plugin       ${DEPLOY_PLUGIN_PACKAGE} ← ${pluginSourcePath(options.pluginSource)} (не установлен планом)`);
+    writeOut(
+      `pnpm flags   ${
+        (options.pnpmFlags ?? []).length > 0
+          ? (options.pnpmFlags ?? []).join(' ')
+          : 'не заданы (pnpm возьмёт store по умолчанию; для копии вне $HOME добавьте --pnpm-flag=--store-dir=<store> --pnpm-flag=--package-import-method=copy)'
+      }`,
+    );
     writeOut(`policy row   id: ${DEPLOY_PLUGIN_ROW_ID}, name: ${DEPLOY_PLUGIN_PACKAGE}`);
     writeOut(`sha256       ${shaBefore ?? '—'} (до и после плана должен совпасть)`);
     writeOut('');
@@ -575,6 +612,8 @@ function installPlugin(options: {
   enginePath?: string | null;
   run?: PluginAddRunner;
   timeoutMs: number;
+  /** Extra pnpm flags, appended after the package argument. */
+  pnpmFlags?: string[];
 }): EngineRunResult {
   const engine = options.enginePath === undefined ? resolveEnginePath(options.env) : options.enginePath;
   if (engine === null) {
@@ -583,7 +622,14 @@ function installPlugin(options: {
       'движок DSH не найден: `dsh plugin add` запустить нечем (укажите DSH_CONTROL_ENGINE)',
     );
   }
-  const args = ['plugin', '--profile', options.profile, 'add', options.pluginSource];
+  const args = [
+    'plugin',
+    '--profile',
+    options.profile,
+    'add',
+    options.pluginSource,
+    ...(options.pnpmFlags ?? []),
+  ];
   const run = options.run ?? defaultRunEngine;
   return run({
     engine,
@@ -653,23 +699,42 @@ export function runApplyDeploy(options: DeployCommandOptions): number {
         env,
         ...(options.enginePath === undefined ? {} : { enginePath: options.enginePath }),
         ...(options.runPluginAdd === undefined ? {} : { run: options.runPluginAdd }),
+        ...(options.pnpmFlags === undefined ? {} : { pnpmFlags: options.pnpmFlags }),
         timeoutMs,
       });
       const output = `${install.stdout}${install.stderr}`.trim();
       if (install.error !== undefined || install.status !== 0) {
-        const tail = output.split('\n').slice(-5).join(' | ');
+        const status = install.status === null || install.status === undefined ? '—' : String(install.status);
+        const stderrTail = tailText(install.stderr.length > 0 ? install.stderr : install.stdout, 8);
         writeErr(
-          `error: установка пакета не удалась (код ${String(install.status ?? '—')}` +
-            `${install.error === undefined ? '' : `, ${install.error}`}): ${tail}`,
+          `error: установка пакета не удалась: ${DEPLOY_PLUGIN_PACKAGE} НЕ установлен, патч не изменён ` +
+            `(ни cordis.patch.yml, ни заглушки, ни бэкап), код возврата ${status}` +
+            `${install.error === undefined ? '' : ` (${install.error})`}`,
         );
-        writeErr(`error: патч не изменён; повторите вручную: dsh plugin --profile ${options.profile} add ${pluginSource}`);
+        const errorCode = pnpmErrorCode(output);
+        if (errorCode !== null) writeErr(`error: pnpm: ${errorCode}`);
+        if (stderrTail.length > 0) {
+          writeErr(`error: хвост pnpm (последние ${String(stderrTail.length)} строк):`);
+          for (const line of stderrTail) writeErr(`  ${line}`);
+        }
+        writeErr(
+          `error: повторить вручную: ${pluginAddCommand(options.profile, pluginSource, options.pnpmFlags ?? [])}`,
+        );
+        for (const hint of pnpmInstallHints({
+          home: homeDir(env),
+          output,
+          profile: options.profile,
+          pluginSource,
+        })) {
+          writeErr(`error: ${hint}`);
+        }
         return EXIT_ERROR;
       }
       // Verify the effect instead of trusting the exit code.
       installed = pluginInstalled(target.dir);
       steps.push(
         `install      ${installed ? 'ok' : 'команда вернула 0, но пакета в node_modules нет'}: ` +
-          `dsh plugin --profile ${options.profile} add ${pluginSource}`,
+          pluginAddCommand(options.profile, pluginSource, options.pnpmFlags ?? []),
       );
       if (output.length > 0) {
         for (const line of output.split('\n').slice(-3)) steps.push(`             ${line}`);
@@ -795,7 +860,7 @@ export function runApplyDeploy(options: DeployCommandOptions): number {
             target: target.patchPath,
             live: target.live,
             plugin: { package: DEPLOY_PLUGIN_PACKAGE, installed, source: pluginSource },
-            install: { ran: installRan, steps },
+            install: { ran: installRan, steps, pnpmFlags: options.pnpmFlags ?? [] },
             gate: {
               dumpConfig: validation.gate.dumpConfig,
               dumpConfigSchema: validation.gate.dumpConfigSchema,

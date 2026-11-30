@@ -26,7 +26,7 @@ import {
   readPolicyState,
 } from '../src/lib/deploy.ts';
 import { applyOps } from '../src/lib/ops.ts';
-import { runApplyDeploy } from '../src/commands/deploy.ts';
+import { runApplyDeploy, runPlanDeploy } from '../src/commands/deploy.ts';
 import { sha256File } from '../src/lib/write.ts';
 import { unifiedDiff } from '../src/lib/diff.ts';
 import { makeDeployFixture, POOLS as poolContent } from '../test-support/deploy-fixture.mjs';
@@ -380,6 +380,216 @@ test('apply deploy reports a failed install and changes nothing', () => {
     assert.match(capture1.stderr(), /установка пакета не удалась/);
     assert.match(capture1.stderr(), /dsh plugin --profile web add/);
     assert.equal(sha256File(fixture.copyPatch), before);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('apply deploy passes --pnpm-flag values to dsh plugin add after the package path', () => {
+  const fixture = makeFixture({ installPlugin: false });
+  try {
+    const calls: string[][] = [];
+    const capture1 = capture();
+    let code: number;
+    try {
+      code = runApplyDeploy(
+        applyOptions(fixture, {
+          pnpmFlags: ['--store-dir=/srv/pnpm-store', '--package-import-method=copy'],
+          runPluginAdd: (input: { args: string[] }) => {
+            calls.push(input.args);
+            return { status: 0, stdout: '', stderr: '' };
+          },
+        }),
+      );
+    } finally {
+      capture1.restore();
+    }
+    assert.equal(code, 0, capture1.stderr());
+    assert.equal(calls.length, 1);
+    // Exactly the old argument list, with the pnpm flags appended in argv order.
+    assert.deepEqual(calls[0], [
+      'plugin',
+      '--profile',
+      'web',
+      'add',
+      path.join(repo, 'plugin'),
+      '--store-dir=/srv/pnpm-store',
+      '--package-import-method=copy',
+    ]);
+    const report = JSON.parse(capture1.stdout()) as Record<string, unknown>;
+    assert.deepEqual((report['install'] as Record<string, unknown>)['pnpmFlags'], [
+      '--store-dir=/srv/pnpm-store',
+      '--package-import-method=copy',
+    ]);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('apply deploy without --pnpm-flag keeps the arguments a plain dsh plugin add gets', () => {
+  const fixture = makeFixture({ installPlugin: false });
+  try {
+    const calls: string[][] = [];
+    const capture1 = capture();
+    try {
+      runApplyDeploy(
+        applyOptions(fixture, {
+          runPluginAdd: (input: { args: string[] }) => {
+            calls.push(input.args);
+            return { status: 0, stdout: '', stderr: '' };
+          },
+        }),
+      );
+    } finally {
+      capture1.restore();
+    }
+    assert.deepEqual(calls[0], ['plugin', '--profile', 'web', 'add', path.join(repo, 'plugin')]);
+    assert.equal(calls[0]?.length, 5);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('a failed install prints the pnpm tail, the store bypass and leaves the package uninstalled', () => {
+  const fixture = makeFixture({ installPlugin: false });
+  try {
+    const patchBefore = sha256File(fixture.copyPatch);
+    const packagePath = path.join(fixture.copyDir, 'package.json');
+    const packageBefore = sha256File(packagePath);
+    const pnpmStderr = [
+      'Progress: resolved 1, reused 0, downloaded 0',
+      'ERR_PNPM_UNEXPECTED_STORE  Unexpected store location',
+      '',
+      'The dependencies at "/tmp/deploy-home3/profiles/web" are currently linked from the store',
+      'at "/home/sfx/.local/share/pnpm/store/v11", but pnpm now wants "/tmp/.pnpm-store/v11".',
+    ].join('\n');
+    const capture1 = capture();
+    let code: number;
+    try {
+      code = runApplyDeploy(
+        applyOptions(fixture, {
+          runPluginAdd: () => ({ status: 1, stdout: '', stderr: pnpmStderr }),
+        }),
+      );
+    } finally {
+      capture1.restore();
+    }
+    assert.equal(code, 1);
+    const err = capture1.stderr();
+    assert.match(err, /установка пакета не удалась/);
+    assert.match(err, /dsh-tool-visibility НЕ установлен, патч не изменён/);
+    assert.match(err, /код возврата 1/);
+    // The error code is named separately and only the tail of the output is shown.
+    assert.match(err, /error: pnpm: ERR_PNPM_UNEXPECTED_STORE/);
+    assert.match(err, /хвост pnpm \(последние \d+ строк\)/);
+    // The ready-made CLI bypass with the store under $HOME of this fixture.
+    const store = path.join(fixture.root, '.local', 'share', 'pnpm', 'store');
+    assert.ok(err.includes(`--pnpm-flag=--store-dir=${store}`), err);
+    assert.ok(err.includes('--pnpm-flag=--package-import-method=copy'), err);
+    // No runtime-dir symptom in this output: that hint stays out.
+    assert.equal(/XDG_RUNTIME_DIR/.test(err), false);
+    // The install is the only thing that failed: patch and manifest are untouched.
+    assert.equal(sha256File(fixture.copyPatch), patchBefore);
+    assert.equal(sha256File(packagePath), packageBefore);
+    // Nothing is reported as applied.
+    assert.equal(/applied/.test(capture1.stdout()), false);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('the pnpm error code survives a tail cut that drops the headline', () => {
+  const fixture = makeFixture({ installPlugin: false });
+  try {
+    const filler = Array.from({ length: 12 }, (_, index) => `        help line ${String(index)}`);
+    const stderr = ['Error: ERR_PNPM_UNEXPECTED_STORE', '', '  × adding a new package', ...filler].join('\n');
+    const capture1 = capture();
+    try {
+      runApplyDeploy(applyOptions(fixture, { runPluginAdd: () => ({ status: 1, stdout: '', stderr }) }));
+    } finally {
+      capture1.restore();
+    }
+    const err = capture1.stderr();
+    assert.match(err, /error: pnpm: ERR_PNPM_UNEXPECTED_STORE/);
+    assert.match(err, /help line 11/);
+    assert.equal(err.includes('help line 0\n'), false);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('the install hint mentions XDG_RUNTIME_DIR only on an operation-lock/run-user symptom', () => {
+  const fixture = makeFixture({ installPlugin: false });
+  try {
+    const capture1 = capture();
+    try {
+      runApplyDeploy(
+        applyOptions(fixture, {
+          pnpmFlags: ['--store-dir=/srv/store'],
+          runPluginAdd: () => ({
+            status: 1,
+            stdout: '',
+            stderr: 'ERR_PNPM_EPERM operation-lock: EACCES /run/user/1000/pnpm-operation-lock.yaml',
+          }),
+        }),
+      );
+    } finally {
+      capture1.restore();
+    }
+    assert.match(capture1.stderr(), /XDG_RUNTIME_DIR/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('plan deploy prints the --pnpm-flag values in the install-package step', () => {
+  const fixture = makeFixture({ installPlugin: false });
+  try {
+    const withFlags = capture();
+    let code: number;
+    try {
+      code = runPlanDeploy({
+        profile: 'web',
+        targetCopy: null,
+        format: 'json',
+        env: fixture.env,
+        enginePath: fakeEngine,
+        pnpmFlags: ['--store-dir=/srv/pnpm-store', '--package-import-method=copy'],
+      });
+    } finally {
+      withFlags.restore();
+    }
+    assert.equal(code, 0, withFlags.stderr());
+    const report = JSON.parse(withFlags.stdout()) as {
+      pnpm: { flags: string[] };
+      steps: { id: string; command?: string; details: string[] }[];
+    };
+    assert.deepEqual(report.pnpm.flags, ['--store-dir=/srv/pnpm-store', '--package-import-method=copy']);
+    const install = report.steps.find((step) => step.id === 'install-package');
+    assert.ok(install !== undefined);
+    assert.equal(
+      install.command,
+      `dsh plugin --profile web add ${path.join(repo, 'plugin')} --store-dir=/srv/pnpm-store --package-import-method=copy`,
+    );
+    assert.match(install.details.join('\n'), /pnpm-флаги \(после пути пакета\): --store-dir=\/srv\/pnpm-store/);
+
+    // Without flags the same step says that pnpm picks its default store.
+    const withoutFlags = capture();
+    try {
+      code = runPlanDeploy({ profile: 'web', targetCopy: null, format: 'json', env: fixture.env, enginePath: fakeEngine });
+    } finally {
+      withoutFlags.restore();
+    }
+    assert.equal(code, 0, withoutFlags.stderr());
+    const plain = JSON.parse(withoutFlags.stdout()) as {
+      pnpm: { flags: string[] };
+      steps: { id: string; command?: string; details: string[] }[];
+    };
+    assert.deepEqual(plain.pnpm.flags, []);
+    const plainInstall = plain.steps.find((step) => step.id === 'install-package');
+    assert.ok(plainInstall !== undefined);
+    assert.match(plainInstall.details.join('\n'), /pnpm-флаги не заданы: pnpm возьмёт store по умолчанию/);
+    assert.equal(plainInstall.command, `dsh plugin --profile web add ${path.join(repo, 'plugin')}`);
   } finally {
     fixture.cleanup();
   }

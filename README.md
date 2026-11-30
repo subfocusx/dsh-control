@@ -223,9 +223,13 @@ node src/cli.ts mask skills --preset researcher \
 node src/cli.ts plan deploy --profile web
 node src/cli.ts plan deploy --profile web --format json
 
-# применение: только копия профиля; живой — с --i-know
+# применение: только копия профиля; живой — с --i-know.
+# Копия вне $HOME требует pnpm-флагов, иначе pnpm возьмёт /tmp/.pnpm-store
+# и упадёт с ERR_PNPM_UNEXPECTED_STORE (см. «Установка пакета и pnpm»).
 mkdir -p /tmp/deploy-home/profiles && cp -a ~/.dsh/profiles/web /tmp/deploy-home/profiles/web
-node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-home/profiles/web
+node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-home/profiles/web \
+  --pnpm-flag=--store-dir=/home/sfx/.local/share/pnpm/store \
+  --pnpm-flag=--package-import-method=copy
 ```
 
 Что печатает план:
@@ -238,6 +242,48 @@ node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-home/profil
 | `tree diff` | собранное дерево до/после по пяти пресетам: строки инструментов, `dsh-mcp-client`, `customSkillDirs`, политика; у `chief` — «без изменений» |
 | `expected effect` | инструменты и токены до/после |
 | `risks`, `rollback` | риски и точные команды отката |
+
+### Установка пакета и pnpm
+
+`dsh plugin --profile <p> add <repo>/plugin` — это pnpm внутри профиля. pnpm v12
+в этом режиме **не читает `.npmrc` и `npm_config_*`** (конфиг берётся из
+`pnpm-workspace.yaml`), поэтому store нельзя задать окружением. Для копии
+профиля вне `$HOME` pnpm выбирает store рядом с копией (`/tmp/.pnpm-store/v11`)
+и падает с `ERR_PNPM_UNEXPECTED_STORE`, код 1. Править `pnpm-workspace.yaml`
+живого профиля ради этого нельзя, поэтому `apply deploy` принимает
+repeatable-флаг `--pnpm-flag`, который уходит в `dsh plugin` **после** пути
+пакета:
+
+```
+dsh plugin --profile <p> add <pkg> --store-dir <path> --package-import-method=copy
+```
+
+Копия вне `$HOME` (другой диск — импорт копированием):
+
+```bash
+node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-home/profiles/web \
+  --pnpm-flag=--store-dir=/home/sfx/.local/share/pnpm/store \
+  --pnpm-flag=--package-import-method=copy
+```
+
+Если в выводе pnpm есть `operation-lock` или `/run/user` — тот же набор флагов
+плюс доступный runtime-каталог:
+
+```bash
+XDG_RUNTIME_DIR=$HOME/.cache/xdg-runtime \
+node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-home/profiles/web \
+  --pnpm-flag=--store-dir=/home/sfx/.local/share/pnpm/store \
+  --pnpm-flag=--package-import-method=copy
+```
+
+Без флагов pnpm берёт store по умолчанию (`~/.local/share/pnpm/store` для
+профиля в `$HOME`); для копии вне `$HOME` это и есть падение. `plan deploy`
+печатает строку `pnpm flags` и в шаге `install-package` — какие флаги уйдут в
+установку (или что их нет). При падении установки `apply deploy` печатает код
+возврата, код ошибки pnpm (`ERR_PNPM_…`), хвост stderr, команду для ручного
+повтора и готовый рецепт с `--pnpm-flag`; при симптоме `operation-lock`/`/run/user` — ещё и подсказку про
+`XDG_RUNTIME_DIR`. В сообщении сказано прямо: пакет **не установлен**, патч,
+заглушки и бэкап **не изменены**.
 
 Ожидаемый эффект (маска `$mcp`), **ожидаемые числа из приёмки на стенде
 2026-11-30**, не замер этого прогона:
@@ -300,7 +346,9 @@ node src/cli.ts mask skills --preset researcher --allow quick-research,universal
 
 # полный деплой маски: read-only план по живому профилю, затем запись в копию
 node src/cli.ts plan  deploy --profile web
-node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-home/profiles/web
+node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-home/profiles/web \
+  --pnpm-flag=--store-dir=$HOME/.local/share/pnpm/store \
+  --pnpm-flag=--package-import-method=copy
 
 # тесты (включая интеграционный прогон по живому профилю, если движок установлен)
 node --test
@@ -314,6 +362,7 @@ npm run selfcheck
 |---|---|
 | `--profile <name>` | имя профиля DSH, по умолчанию `web` |
 | `--target-copy <dir>` | каталог копии профиля — единственная цель записи (`plan deploy` читает живой профиль и без него) |
+| `--pnpm-flag <flag>` | `plan/apply deploy`: repeatable, каждый флаг добавляется после пути пакета в `dsh plugin add` (например `--pnpm-flag=--store-dir=/path/store --pnpm-flag=--package-import-method=copy`) |
 | `--intent <file>` | JSON-интент для `plan` и `apply` |
 | `--i-know` | разрешить запись в живой профиль (по умолчанию отказ) |
 | `--last` | `rollback`: последний бэкап; `diff`: последний бэкап |

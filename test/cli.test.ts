@@ -146,6 +146,38 @@ test('parseArgs rejects unknown command and options', () => {
   assert.ok(parseArgs(['check', '--profile']) !== null);
 });
 
+test('parseArgs collects repeatable --pnpm-flag for the deploy subcommands only', () => {
+  const both = parseArgs([
+    'apply',
+    'deploy',
+    '--profile',
+    'web',
+    '--pnpm-flag=--store-dir=/srv/store',
+    '--pnpm-flag',
+    '--package-import-method=copy',
+  ]);
+  assert.equal(both.error, null);
+  assert.equal(both.command, 'apply');
+  assert.equal(both.subcommand, 'deploy');
+  assert.deepEqual(both.pnpmFlags, ['--store-dir=/srv/store', '--package-import-method=copy']);
+
+  const plan = parseArgs(['plan', 'deploy', '--pnpm-flag', '--store-dir=/srv/store']);
+  assert.equal(plan.error, null);
+  assert.deepEqual(plan.pnpmFlags, ['--store-dir=/srv/store']);
+
+  // The flag is deploy-only and needs a value.
+  assert.equal(
+    parseArgs(['check', '--pnpm-flag=--store-dir=/s']).error,
+    'опция --pnpm-flag применима только к plan deploy / apply deploy',
+  );
+  assert.equal(
+    parseArgs(['apply', '--pnpm-flag=--store-dir=/s']).error,
+    'опция --pnpm-flag применима только к plan deploy / apply deploy',
+  );
+  assert.equal(parseArgs(['apply', 'deploy', '--pnpm-flag=']).error, 'опция --pnpm-flag требует значение');
+  assert.equal(parseArgs(['apply', 'deploy', '--pnpm-flag']).error, 'опция --pnpm-flag требует значение');
+});
+
 test('package version is readable', () => {
   assert.match(readVersion(), /^\d+\.\d+\.\d+/);
 });

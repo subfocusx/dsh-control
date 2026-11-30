@@ -168,6 +168,43 @@ test('apply deploy keeps the write guard: no --target-copy and the live profile 
   }
 });
 
+test('plan deploy shows the --pnpm-flag values passed through the CLI', () => {
+  const fixture = makeFixture();
+  try {
+    const before = sha256File(fixture.patch);
+    const result = run(fixture, [
+      'plan',
+      'deploy',
+      '--profile',
+      'web',
+      '--pnpm-flag=--store-dir=/srv/pnpm-store',
+      '--pnpm-flag=--package-import-method=copy',
+    ]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^pnpm flags\s+--store-dir=\/srv\/pnpm-store --package-import-method=copy$/m);
+    assert.match(
+      result.stdout,
+      /команда: dsh plugin --profile web add .*--store-dir=\/srv\/pnpm-store --package-import-method=copy/,
+    );
+    assert.match(result.stdout, /pnpm-флаги \(после пути пакета\)/);
+    assert.equal(sha256File(fixture.patch), before);
+    assert.match(result.stdout, /readOnly\s+yes/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('--pnpm-flag outside the deploy subcommands is a usage error', () => {
+  const fixture = makeFixture();
+  try {
+    const result = run(fixture, ['check', '--profile', 'web', '--pnpm-flag=--store-dir=/srv/store']);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /опция --pnpm-flag применима только к plan deploy \/ apply deploy/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test('unknown plan/apply subcommands are usage errors', () => {
   const fixture = makeFixture();
   try {

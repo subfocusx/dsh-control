@@ -59,6 +59,10 @@ const USAGE = `dsh-control — управление возможностями �
   --preset <id>        для mask skills: пресет, для которого строится маска
   --allow <a,b,c>      для mask skills: разрешённые имена скиллов (остальные скрываются)
   --allow-none         для mask skills: скрыть всё (пустой allow) — требуется явно
+  --pnpm-flag <flag>   для plan/apply deploy: repeatable, каждый флаг добавляется
+                       после пути пакета в «dsh plugin --profile <p> add <pkg>»
+                       (например --pnpm-flag=--store-dir=/path/store,
+                       --pnpm-flag=--package-import-method=copy)
   --apply              для mask skills: записать заглушки и правку customSkillDirs
   --dry-run            для mask skills: только план (по умолчанию и так план)
   --format <fmt>       table | json (по умолчанию: table)
@@ -101,6 +105,8 @@ export type CliOptions = {
   apply: boolean;
   /** `mask skills`: `--dry-run` was passed explicitly. */
   dryRun: boolean;
+  /** `plan/apply deploy`: pnpm flags appended to `dsh plugin add`, in argv order. */
+  pnpmFlags: string[];
   help: boolean;
   version: boolean;
   error: string | null;
@@ -131,6 +137,7 @@ export function parseArgs(argv: string[]): CliOptions {
     allowNone: false,
     apply: false,
     dryRun: false,
+    pnpmFlags: [],
     help: false,
     version: false,
     error: null,
@@ -168,6 +175,16 @@ export function parseArgs(argv: string[]): CliOptions {
     if (arg === '--dry-run') {
       options.apply = false;
       options.dryRun = true;
+      continue;
+    }
+    if (arg === '--pnpm-flag' || arg.startsWith('--pnpm-flag=')) {
+      // The value is a pnpm flag and starts with `-`, so it is taken verbatim.
+      const value = arg.startsWith('--pnpm-flag=') ? arg.slice('--pnpm-flag='.length) : argv[++index];
+      if (value === undefined || value.trim().length === 0) {
+        options.error = 'опция --pnpm-flag требует значение';
+        return options;
+      }
+      options.pnpmFlags.push(value);
       continue;
     }
     const valued: [string, 'intent' | 'targetCopy' | 'to' | 'preset' | 'allow'][] = [
@@ -237,13 +254,13 @@ export function parseArgs(argv: string[]): CliOptions {
       options.error = `лишний аргумент: "${positionals[2]}"`;
       return options;
     }
-    return options;
+    return rejectPnpmFlags(options);
   }
   if (positionals.length > 0 && (positionals[0] === 'plan' || positionals[0] === 'apply')) {
     const head = positionals[0];
     if (positionals[1] === undefined) {
       options.command = head;
-      return options;
+      return rejectPnpmFlags(options);
     }
     if (positionals[1] !== 'deploy') {
       options.error = `неизвестная подкоманда ${head}: "${positionals[1]}" (ожидается deploy)`;
@@ -269,6 +286,14 @@ export function parseArgs(argv: string[]): CliOptions {
     options.command = positionals[0];
   }
 
+  return rejectPnpmFlags(options);
+}
+
+/** `--pnpm-flag` belongs to the deploy subcommands only; reject it elsewhere. */
+function rejectPnpmFlags(options: CliOptions): CliOptions {
+  if (options.pnpmFlags.length > 0) {
+    options.error = 'опция --pnpm-flag применима только к plan deploy / apply deploy';
+  }
   return options;
 }
 
@@ -313,6 +338,7 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
     last: options.last,
     to: options.to,
     format: options.format,
+    pnpmFlags: options.pnpmFlags,
     env,
   };
 
