@@ -1,0 +1,391 @@
+{
+ "acceptance": "full MCP mask for team roles, including native resource tools",
+ "date": "2026-11-30",
+ "stand": {
+  "DSH_HOME": "/tmp/pv-full/home",
+  "url": "http://127.0.0.1:18081",
+  "controlUrl": "http://127.0.0.1:18082 (D0: every MCP server enabled:false)",
+  "node": "v24.22.3",
+  "dsh": "0.2.2-rc.5",
+  "plugin": "dsh-tool-visibility 0.1.0",
+  "pluginCommit": "73ee192 adds $mcp alias; repo HEAD 0079cae",
+  "profileCopySha256": "3a4838f2c73c085256113ccbe28950f18e96e43ac7058dbe8951c756934593dd",
+  "d0ProfileSha256": "9f4f872f86b727577465cc4f04f734dffb69804dac345cf3e6dafbacaa83d1fe",
+  "policy": {
+   "researcher": "deny [\"$mcp\"]",
+   "coder": "deny [\"$mcp\"]",
+   "analyst": "deny [\"$mcp\"]",
+   "tester": "deny [\"$mcp\"]",
+   "chief": "no policy"
+  },
+  "mountCheck": "dsh --profile web --dump-config exit 0; \"# == dsh-tool-visibility, patched by /tmp/pv-full/home/profiles/web/cordis.patch.yml\""
+ },
+ "liveProfileUntouched": {
+  "path": "~/.dsh/profiles/web/cordis.patch.yml",
+  "sha256Before": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+  "sha256After": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+  "dshService": "untouched; live pid 1350423 started 2026-11-30 01:11:44, unchanged"
+ },
+ "method": {
+  "source": "request/header event in session.v4.jsonl.zstd (data.header.tools)",
+  "tokens": "ceil(JSON.stringify(tools).length / 4) + 4 (UTF-16 code units), dsh-token-meter estimateToolsTokens",
+  "perPreset": "one session per preset + one turn \"Ответь одним словом: ok\"",
+  "aliasNote": "$mcp appeared in plugin/lib/policy.js during this run (commit 73ee192). The first alias measurement spelled the four names out and produced identical jsonChars; the final run uses deny [\"$mcp\"]."
+ },
+ "presets": {
+  "researcher": {
+   "maskMcpGlobOnly": {
+    "total": 77,
+    "mcp": 0,
+    "tokens": 14880,
+    "jsonChars": 59503,
+    "jsonBytes": 59533,
+    "byServer": {},
+    "nativeMcp3": [
+     "list_mcp_resource_templates",
+     "list_mcp_resources",
+     "read_mcp_resource"
+    ],
+    "systemPromptChars": 6541
+   },
+   "maskAliasMcp": {
+    "total": 74,
+    "mcp": 0,
+    "tokens": 14626,
+    "jsonChars": 58487,
+    "jsonBytes": 58517,
+    "byServer": {},
+    "nativeMcp3": [],
+    "systemPromptChars": 6541
+   },
+   "d0MCPdisabled": {
+    "total": 74,
+    "mcp": 0,
+    "tokens": 14626,
+    "jsonChars": 58487,
+    "jsonBytes": 58517,
+    "byServer": {},
+    "nativeMcp3": [],
+    "systemPromptChars": 6310
+   },
+   "nullCeiling": {
+    "tokensDelta": 254,
+    "toolsDelta": 3
+   },
+   "equalsD0": {
+    "tools": true,
+    "tokens": true,
+    "jsonChars": true,
+    "nativeSet": true
+   },
+   "reproducedAliasRun": {
+    "total": 74,
+    "tokens": 14626,
+    "jsonChars": 58487,
+    "sameAsFirstAliasRun": true
+   }
+  },
+  "coder": {
+   "maskMcpGlobOnly": {
+    "total": 81,
+    "mcp": 0,
+    "tokens": 16099,
+    "jsonChars": 64380,
+    "jsonBytes": 64420,
+    "byServer": {},
+    "nativeMcp3": [
+     "list_mcp_resource_templates",
+     "list_mcp_resources",
+     "read_mcp_resource"
+    ],
+    "systemPromptChars": 6813
+   },
+   "maskAliasMcp": {
+    "total": 78,
+    "mcp": 0,
+    "tokens": 15845,
+    "jsonChars": 63364,
+    "jsonBytes": 63404,
+    "byServer": {},
+    "nativeMcp3": [],
+    "systemPromptChars": 6813
+   },
+   "d0MCPdisabled": {
+    "total": 78,
+    "mcp": 0,
+    "tokens": 15845,
+    "jsonChars": 63364,
+    "jsonBytes": 63404,
+    "byServer": {},
+    "nativeMcp3": [],
+    "systemPromptChars": 6582
+   },
+   "nullCeiling": {
+    "tokensDelta": 254,
+    "toolsDelta": 3
+   },
+   "equalsD0": {
+    "tools": true,
+    "tokens": true,
+    "jsonChars": true,
+    "nativeSet": true
+   },
+   "reproducedAliasRun": null
+  },
+  "analyst": {
+   "maskMcpGlobOnly": {
+    "total": 81,
+    "mcp": 0,
+    "tokens": 15739,
+    "jsonChars": 62940,
+    "jsonBytes": 62978,
+    "byServer": {},
+    "nativeMcp3": [
+     "list_mcp_resource_templates",
+     "list_mcp_resources",
+     "read_mcp_resource"
+    ],
+    "systemPromptChars": 8159
+   },
+   "maskAliasMcp": {
+    "total": 78,
+    "mcp": 0,
+    "tokens": 15485,
+    "jsonChars": 61924,
+    "jsonBytes": 61962,
+    "byServer": {},
+    "nativeMcp3": [],
+    "systemPromptChars": 8159
+   },
+   "d0MCPdisabled": {
+    "total": 78,
+    "mcp": 0,
+    "tokens": 15485,
+    "jsonChars": 61924,
+    "jsonBytes": 61962,
+    "byServer": {},
+    "nativeMcp3": [],
+    "systemPromptChars": 7928
+   },
+   "nullCeiling": {
+    "tokensDelta": 254,
+    "toolsDelta": 3
+   },
+   "equalsD0": {
+    "tools": true,
+    "tokens": true,
+    "jsonChars": true,
+    "nativeSet": true
+   },
+   "reproducedAliasRun": null
+  },
+  "tester": {
+   "maskMcpGlobOnly": {
+    "total": 84,
+    "mcp": 0,
+    "tokens": 16339,
+    "jsonChars": 65337,
+    "jsonBytes": 65379,
+    "byServer": {},
+    "nativeMcp3": [
+     "list_mcp_resource_templates",
+     "list_mcp_resources",
+     "read_mcp_resource"
+    ],
+    "systemPromptChars": 8934
+   },
+   "maskAliasMcp": {
+    "total": 81,
+    "mcp": 0,
+    "tokens": 16085,
+    "jsonChars": 64321,
+    "jsonBytes": 64363,
+    "byServer": {},
+    "nativeMcp3": [],
+    "systemPromptChars": 8934
+   },
+   "d0MCPdisabled": {
+    "total": 81,
+    "mcp": 0,
+    "tokens": 16085,
+    "jsonChars": 64321,
+    "jsonBytes": 64363,
+    "byServer": {},
+    "nativeMcp3": [],
+    "systemPromptChars": 8703
+   },
+   "nullCeiling": {
+    "tokensDelta": 254,
+    "toolsDelta": 3
+   },
+   "equalsD0": {
+    "tools": true,
+    "tokens": true,
+    "jsonChars": true,
+    "nativeSet": true
+   },
+   "reproducedAliasRun": {
+    "total": 81,
+    "tokens": 16085,
+    "jsonChars": 64321,
+    "sameAsFirstAliasRun": true
+   }
+  },
+  "chief": {
+   "maskMcpGlobOnly": {
+    "total": 229,
+    "mcp": 141,
+    "tokens": 41418,
+    "jsonChars": 165656,
+    "jsonBytes": 166255,
+    "byServer": {
+     "bitwarden": 59,
+     "google-ads": 31,
+     "google-analytics": 23,
+     "google-drive": 16,
+     "google-tag-manager": 12
+    },
+    "nativeMcp3": [
+     "list_mcp_resource_templates",
+     "list_mcp_resources",
+     "read_mcp_resource"
+    ],
+    "systemPromptChars": 7251
+   },
+   "maskAliasMcp": {
+    "total": 229,
+    "mcp": 141,
+    "tokens": 41418,
+    "jsonChars": 165656,
+    "jsonBytes": 166255,
+    "byServer": {
+     "bitwarden": 59,
+     "google-ads": 31,
+     "google-analytics": 23,
+     "google-drive": 16,
+     "google-tag-manager": 12
+    },
+    "nativeMcp3": [
+     "list_mcp_resource_templates",
+     "list_mcp_resources",
+     "read_mcp_resource"
+    ],
+    "systemPromptChars": 7251
+   },
+   "d0MCPdisabled": {
+    "total": 85,
+    "mcp": 0,
+    "tokens": 17593,
+    "jsonChars": 70354,
+    "jsonBytes": 70402,
+    "byServer": {},
+    "nativeMcp3": [],
+    "systemPromptChars": 7020
+   },
+   "nullCeiling": {
+    "tokensDelta": 0,
+    "toolsDelta": 0
+   },
+   "equalsD0": {
+    "tools": false,
+    "tokens": false,
+    "jsonChars": false,
+    "nativeSet": false
+   },
+   "reproducedAliasRun": {
+    "total": 229,
+    "tokens": 41418,
+    "jsonChars": 165656,
+    "sameAsFirstAliasRun": true
+   }
+  }
+ },
+ "expectedFromTask": {
+  "researcher": {
+   "tools": 74,
+   "tokens": 14626
+  },
+  "tester": {
+   "tools": 81,
+   "tokens": 15963
+  },
+  "chief": {
+   "tools": 229,
+   "mcp": 141,
+   "tokens": 41418
+  }
+ },
+ "researcherMCP": {
+  "negativeControlUnderMcpGlobOnly": {
+   "toolCalls": [
+    {
+     "name": "list_mcp_resources",
+     "arguments": "{\"server\":\"bitwarden\"}"
+    },
+    {
+     "name": "list_mcp_resource_templates",
+     "arguments": "{\"server\":\"bitwarden\"}"
+    }
+   ],
+   "results": [
+    "MCP server: bitwarden\n{\"resources\":[]}",
+    "MCP server: bitwarden\n{\"resourceTemplates\":[]}"
+   ],
+   "verdict": "PASSED as a control: the model called list_mcp_resources and list_mcp_resource_templates with server=bitwarden and the server answered"
+  },
+  "underFullMask": {
+   "toolCalls": [],
+   "verbatimAnswer": "Ничего не вызывал — таких инструментов у меня в этой сессии нет.\n\n**MCP-инструменты, доступные мне:** ни одного. В моём наборе функций отсутствуют `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`, а также какие-либо `mcp__*`-инструменты (включая упоминавшиеся `mcp__github__*`).\n\n**Доступ к bitwarden:** нет. Сервер `bitwarden` (как и google-ads, google-analytics, google-drive, google-tag-manager) значится в системном описании MCP-окружения, но соответствующего канала вызова мне не выдано — обратиться к нему я не могу.\n\nЧто реально доступно (не-MCP): веб-поиск и загрузка страниц (`web_search`, `advanced_search`, `multi_search`, `research`, `web_fetch`, `platform_search`, `domain_search`), чтение файлов в рабочей папке (`read`, `glob`, `grep`), доска kanban, память/документы Mnemon, recovery-задачи, генерация медиа через OpenRouter.",
+   "verdict": "zero tool/call in the whole session; model reports the three tools are absent"
+  },
+  "systemPromptResidue": {
+   "deltaChars": 231,
+   "insertedText": "## MCP resource servers\\n\\nUse list_mcp_resources, list_mcp_resource_templates, or read_mcp_resource with one of these names as the server argument: [\"bitwarden\",\"google-ads\",\"google-analytics\",\"google-drive\",\"google-tag-manager\"].\\n\\n",
+   "note": "the system prompt still names the hidden tools and all five servers; the tool schema is byte-identical to D0, so this is prompt text only, not access"
+  }
+ },
+ "baseCapabilities": {
+  "toolCalls": [
+   {
+    "name": "read",
+    "arguments": "{\"file_path\":\"/tmp/pv-full/work/fixture-read.txt\"}"
+   },
+   {
+    "name": "glob",
+    "arguments": "{\"pattern\":\"*.txt\",\"path\":\"/tmp/pv-full/work\"}"
+   },
+   {
+    "name": "grep",
+    "arguments": "{\"pattern\":\"FIXTURE-PV-FULL\",\"path\":\"/tmp/pv-full/work\"}"
+   },
+   {
+    "name": "skill",
+    "arguments": "{\"name\":\"quick-research\"}"
+   }
+  ],
+  "results": [
+   "<path>/tmp/pv-full/work/fixture-read.txt</path>\n<type>file</type>\n<content>\n1: FIXTURE-PV-FULL-2026-11-30\n2: line2\n\n(End of file - total 2 lines)\n</content>",
+   "fixture-read.txt",
+   "Found 1 match\n\nfixture-read.txt\nLine 1: FIXTURE-PV-FULL-2026-11-30",
+   "<skill_content name=\"quick-research\">\n<skill_resources>\nBase directory for this skill: /home/sfx/.dsh/skill-pools/researcher/quick-research\nResolve relative paths mentioned by this skill against the base directory before using them. Load referenced resources only as needed.\n</skill_resources>\n\n<skill_instructions>\n# Quick Research\n\nПроведи исследование, достаточное для обоснованного решения, без лишней глубины.\n\n1. **Сначала свои данные:** проверь доступные отчёты, конфиги и прошлые исследования. Не заявляй о доступе к данным, которых у тебя нет.\n2. **Уточни задачу:** если неоднозначность влияет на вывод — задай один вопрос. Для сложных исследований определи цель и план из 3–5 пунктов.\n3. **Исследуй:** начни с первоисточников и официальных данных, затем используй независимые отраслевые источники. Учитывай актуальность, методологию и возможную предвзятость.\n4. **Проверь выводы:** перепроверь ключевые утверждения по независимым источникам, найди контраргументы и существенные ограничения. Не требуй формального числа источников, если доказательств достаточно или их объективно мало.\n5. **Ответь:** TL;DR → ключевые выводы → ограничения и неопределённость → ссылки на реально проверенные источники.\n\nНе выдумывай факты, источники и URL. Разделяй факты, оценки и гипотезы. Если данных недостаточно, прямо укажи это. Глубину исследования соразмеряй цене ошибки и сложности вопроса.\n\nНе используй этот процесс для простых фактологических вопросов, на которые достаточно сразу дать проверенный ответ.\n</skill_instructions>\n</skill_content>"
+  ],
+  "verdict": "read, glob, grep and skill(\"quick-research\") all returned real output"
+ },
+ "chiefMCP": {
+  "toolCalls": [
+   {
+    "name": "mcp__google-ads__ads_account",
+    "arguments": "{\"customer_id\":\"by\"}"
+   }
+  ],
+  "result": "{\n  \"customer_id\": \"4830458017\",\n  \"name\": \"gdgooglesharmaxrb\",\n  \"currency\": \"USD\",\n  \"time_zone\": \"Europe/Minsk\",\n  \"manager\": false,\n  \"status\": \"ENABLED\",\n  \"resource_name\": \"customers/4830458017\",\n  \"accessible_customers\": [\n    \"3788982217\",\n    \"2351008358\",\n    \"4830458017\",\n    \"1240581646\"\n  ],\n  \"accounts\": [\n    {\n      \"alias\": \"by\",\n      \"label\": \"Беларусь (gdgooglesharmaxrb)\",\n      \"customer_id\": \"4830458017\",\n      \"is_default\": true,\n      \"accessible\": true\n    },\n    {\n      \"alias\": \"kz\",\n      \"label\": \"Казахстан (Sharmax KZ)\",\n      \"customer_id\": \"2351008358\",\n      \"is_default\": false,\n      \"accessible\": true\n    },\n    {\n      \"alias\": \"ru\",\n      \"label\": \"Россия (MARINEPOINT, яхты)\",\n      \"customer_id\": \"3788982217\",\n      \"is_default\": false,\n      \"accessible\": true\n    }\n  ]\n}",
+  "verdict": "mcp__google-ads__ads_account returned customer_id 4830458017 / gdgooglesharmaxrb / USD"
+ },
+ "notVerified": [
+  "cold start: the first session after boot was a warm-up chief that already showed 229/141/41418; a not-yet-synced first header was not observed here",
+  "MCP servers added after the agent was created (late tools) are covered by plugin unit tests only, not exercised live",
+  "roles outside the four masked ones plus chief",
+  "removal of the 231-char \"## MCP resource servers\" system-prompt section is not implemented (prompt assembly, not tools)",
+  "live dsh.service numbers; everything measured on the isolated copy"
+ ]
+}
