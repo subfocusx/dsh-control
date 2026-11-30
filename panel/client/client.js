@@ -182,7 +182,13 @@
      * @returns a promise of the endpoint result; never rejects.
      */
     function callOverview(ctx, timeoutMs) {
-      var connection = ctx && ctx.connection;
+      // Resolved lazily rather than through `inject`: a missing transport must
+      // render the diagnostic block, not park the whole section.
+      var connection = undefined;
+      if (ctx && typeof ctx.get === 'function') {
+        connection = ctx.get('connection');
+      }
+      if (!connection && ctx) connection = ctx.connection;
       var rpc = connection && connection.rpc;
       if (!rpc || typeof rpc.call !== 'function') {
         return Promise.resolve({
@@ -505,7 +511,7 @@
         React = null;
       }
 
-      var inject = ['slots', 'locale', 'connection'];
+      var inject = ['slots', 'locale'];
 
       /**
        * Client plugin body: contribute the read-only Capabilities section to the

@@ -40,6 +40,8 @@ type Tree = unknown;
 
 interface HookSlot {
   state?: unknown;
+  /** React keeps one setter identity per slot; a fresh one would re-run effects. */
+  set?: (next: unknown) => void;
   deps?: readonly unknown[];
   cleanup?: (() => void) | undefined;
 }
@@ -71,11 +73,11 @@ class MiniRuntime {
       this.cursor += 1;
       const slot = (this.slots[index] ??= {});
       if (!('state' in slot)) slot.state = typeof initial === 'function' ? (initial as () => unknown)() : initial;
-      const set = (next: unknown): void => {
+      slot.set ??= (next: unknown): void => {
         slot.state = typeof next === 'function' ? (next as (current: unknown) => unknown)(slot.state) : next;
         this.dirty = true;
       };
-      return [slot.state, set];
+      return [slot.state, slot.set];
     },
     useEffect: (run: () => unknown, deps?: readonly unknown[]) => {
       const index = this.cursor;
@@ -205,6 +207,26 @@ test('a transport that never settles ends in remote-timeout, not in loading', as
   assert.match(screen, /remote-timeout/u, 'the error carries the timeout code');
   assert.match(screen, /Хост не ответил/u, 'the message says the Host did not answer');
   assert.match(screen, /Повторить/u, 'the error offers a retry');
+});
+
+test('the transport is resolved through ctx.get when the context offers it', async () => {
+  const seen: string[] = [];
+  const ctx = {
+    get(name: string): unknown {
+      seen.push(name);
+      return { rpc: { call: async () => ({ ok: true, value: { ok: true, value: model() } }) } };
+    },
+  };
+  const runtime = new MiniRuntime();
+  const { CapabilitiesSection } = Capabilities.createCapabilities(runtime.react, { overviewTimeoutMs: 500 });
+
+  runtime.render(CapabilitiesSection, { ctx, t });
+  runtime.commit();
+  await sleep(10);
+  runtime.commit();
+
+  assert.deepEqual(seen, ['connection']);
+  assert.match(text(runtime.tree), /chief/u);
 });
 
 test('a missing transport is reported, not awaited', async () => {

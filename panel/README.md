@@ -62,11 +62,14 @@ client/client.js  ──POST /api/dshControl/overview──▶  src/remote.ts
 зависимостей быть не должно: артефакт тянет `zod` в браузерный бандл), поэтому
 `ctx.remote.dshControl` не существует вовсе.
 
-Вместо него клиент использует штами примитив Connection — `ctx.connection.rpc.call(channel, endpoint, payload)`,
-тот же конверт, что шлют смонтированные namespace'ы, на тот же канал `/api`:
+Вместо него клиент использует сам примитив Connection —
+`ctx.get('connection').rpc.call(channel, endpoint, payload)`: тот же конверт, что шлют
+смонтированные namespace'ы, на тот же канал `/api`. Транспорт берётся лениво (а не
+через `inject`), чтобы отсутствующий `connection` давал видимую ошибку, а не
+исчезнувший раздел:
 
 ```js
-ctx.connection.rpc.call('/api', 'dshControl/overview', { args: {} })
+ctx.get('connection').rpc.call('/api', 'dshControl/overview', { args: {} })
 // -> { ok: true, value: { ok: true, value: <screen model> } }
 ```
 
