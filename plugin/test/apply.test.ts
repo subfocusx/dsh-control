@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { apply, Config, name } from '../src/index.ts'
+import type { ToolFilter } from '../src/policy.ts'
+
+/** Minimal Cordis-context double for the plugin's own wiring. */
+function hostDouble() {
+  const handlers = new Map<string, (payload: unknown) => unknown>()
+  const cleanups: Array<() => void> = []
+  const lines: string[] = []
+  const calls: ToolFilter[] = []
+  const lifted: number[] = []
+  let disposerId = 0
+  const ctx = {
+    tools: {
+      definitions(scope?: unknown) {
+        const names = scope === undefined ? ['mcp__a__x', 'tool-fs'] : ['mcp__a__x', 'tool-fs']
+        return names.map(name => ({ name }))
+      },
+      restrict(filter: ToolFilter) {
+        calls.push(filter)
+        const id = disposerId++
+        return () => { lifted.push(id) }
+      },
+    },
+    logger: {
+      info: (message: string) => { lines.push(`info ${message}`) },
+      warn: (message: string) => { lines.push(`warn ${message}`) },
+      error: (message: string) => { lines.push(`error ${message}`) },
+      debug: (message: string) => { lines.push(`debug ${message}`) },
+    },
+    get: () => undefined,
+    on(event: string, handler: (payload: unknown) => unknown) { handlers.set(event, handler) },
+    effect(callback: () => () => void) { cleanups.push(callback()) },
+  }
+  return { ctx, handlers, cleanups, lines, calls, lifted }
+}
+
+test('apply wires both events and lifts restrictions on unload', () => {
+  assert.equal(name, 'tool-visibility')
+  assert.equal(typeof Config, 'object')
+  const host = hostDouble()
+  apply(host.ctx as never, { policies: { researcher: { deny: ['mcp__*'] } }, onUnknown: 'match' })
+
+  assert.ok(host.handlers.has('agent/created'))
+  assert.ok(host.handlers.has('tools/change'))
+
+  host.handlers.get('agent/created')?.({ agent: { session: { header: { agentPreset: 'researcher' } } } })
+  assert.deepEqual(host.calls, [{ deny: ['mcp__a__x'] }])
+
+  assert.equal(host.cleanups.length, 1)
+  host.cleanups[0]?.()
+  assert.deepEqual(host.lifted, [0])
+})
+
+test('an invalid policy is logged and skipped while valid ones still apply', () => {
+  const host = hostDouble()
+  apply(host.ctx as never, {
+    policies: { empty: {}, researcher: { deny: ['mcp__*'] } },
+    onUnknown: 'match',
+  })
+  assert.ok(host.lines.some(line => line.startsWith('error ') && line.includes('policy "empty" ignored')))
+
+  host.handlers.get('agent/created')?.({ agent: { session: { header: { agentPreset: 'researcher' } } } })
+  assert.deepEqual(host.calls, [{ deny: ['mcp__a__x'] }])
+})
