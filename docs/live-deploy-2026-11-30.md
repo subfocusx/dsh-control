@@ -45,27 +45,91 @@
 
 ### sha256 патча
 
-| Момент | sha256 `cordis.patch.yml` |
-|---|---|
-| До применения (совпал с бэкапом) | `bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0` |
-| После применения (запись шага `apply`) | `db37600d…` |
-| Замер на рестарте 17:34:18 и сейчас | `86c2be83ad5e9a49f0af844b8a013f44c33886f636e465ffe0f114e3983eca46` |
+| Когда | sha256 `cordis.patch.yml` | Источник значения |
+|---|---|---|
+| До применения (17:02:01, бэкап) | `bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0` | `sha256sum` по бэкапу — **проверяемо на диске** |
+| Сразу после `apply deploy` (17:02 → 17:11:55) | `db37600de1726c21976d62803d707b4cd6cccb46196c33c47e69e9cf612798c2` | вывод шага `apply deploy`; **на диске не сохранился** |
+| На рестарте 17:34:18 и сейчас | `86c2be83ad5e9a49f0af844b8a013f44c33886f636e465ffe0f114e3983eca46` | `sha256sum` по живому файлу — **проверяемо на диске** |
 
-Расхождение `db37600d…` → `86c2be83…` — это **дрейф от плагина `openrouter-free`**:
-он переписывает в патче поле `state.openrouter-free.lastSyncAt` (в бэкапе
-`2026-11-30T07:41:55.154Z`, в живом файле `2026-11-30T14:11:55.195Z`), содержимое маски
-при этом не меняется. Поэтому сверять живой патч надо **по диффу**, а не по хешу
-(см. сноску в [deploy.md](deploy.md)).
+sha `db37600d…` снят из вывода шага apply; на диске он не сохранился, потому что через
+~9 минут (в 17:11:55) патч переписал плагин `openrouter-free` (поле
+`state.openrouter-free.lastSyncAt`: `2026-11-30T07:41:55.154Z` → `2026-11-30T14:11:55.195Z`).
+Проверяемые на диске значения — `bf869a6f…` (бэкап и исходное состояние) и `86c2be83…`
+(текущее, включает наш применённый слой плюс `lastSyncAt`). То есть сверять применение надо
+**по диффу и по смонтированному слою** (`--dump-config`: `gate.mounted yes`, строка
+`id: tool-visibility` в собранном дереве), а не по хешу — хеш дрейфует.
 
-Дифф бэкап ↔ живой файл — ровно применённое и ничего лишнего:
+### Дифф бэкап ↔ текущий патч (доказательство применения)
 
-```
-@@ -134,7 +134,7 @@   state.openrouter-free.lastSyncAt: 07:41:55.154Z → 14:11:55.195Z  (плагин)
-@@ -166,6 +166,7 @@   + skill-masks/researcher   (первым в customSkillDirs)
-@@ -240,6 +241,7 @@   + skill-masks/coder
-@@ -318,6 +320,7 @@   + skill-masks/analyst
-@@ -409,6 +412,7 @@   + skill-masks/tester
-@@ -607,3 +611,19 @@   + - id: tool-visibility / name: dsh-tool-visibility / policies deny $mcp ×4
+Полный `diff -u backups/cordis.patch.yml.bak-dshcontrol-20261130T140201230Z cordis.patch.yml`:
+21 добавленная строка, 1 изменённая, удалений нет. Только ожидаемые изменения — одна строка
+`lastSyncAt` от плагина, четыре строки `customSkillDirs` с `skill-masks/<preset>` первыми и
+блок `tool-visibility` с четырьмя политиками `deny: $mcp`:
+
+```diff
+--- backups/cordis.patch.yml.bak-dshcontrol-20261130T140201230Z	2026-11-30 17:02:01.263016685 +0300
++++ cordis.patch.yml	2026-11-30 17:11:55.582513995 +0300
+@@ -134,7 +134,7 @@
+           intervalHours: 6
+       state:
+         openrouter-free:
+-          lastSyncAt: 2026-11-30T07:41:55.154Z
++          lastSyncAt: 2026-11-30T14:11:55.195Z
+           error: provider "openrouter-free" is not configured
+ 
+ # Роли команды. Глобальный ~/.dsh/AGENTS.md делает шефом корневого агента и
+@@ -166,6 +166,7 @@
+             config:
+               includeDefaultRoots: false
+               customSkillDirs:
++                - /home/sfx/.dsh/profiles/web/skill-masks/researcher
+                 - /home/sfx/.dsh/skill-pools/researcher
+           - id: tool-skill
+             name: '@deepseek-ai/dsh-tool-skill'
+@@ -240,6 +241,7 @@
+             config:
+               includeDefaultRoots: false
+               customSkillDirs:
++                - /home/sfx/.dsh/profiles/web/skill-masks/coder
+                 - /home/sfx/.dsh/skill-pools/coder
+           - id: tool-skill
+             name: '@deepseek-ai/dsh-tool-skill'
+@@ -318,6 +320,7 @@
+             config:
+               includeDefaultRoots: false
+               customSkillDirs:
++                - /home/sfx/.dsh/profiles/web/skill-masks/analyst
+                 - /home/sfx/.dsh/skill-pools/analyst
+           - id: tool-skill
+             name: '@deepseek-ai/dsh-tool-skill'
+@@ -409,6 +412,7 @@
+             config:
+               includeDefaultRoots: false
+               customSkillDirs:
++                - /home/sfx/.dsh/profiles/web/skill-masks/tester
+                 - /home/sfx/.dsh/skill-pools/tester
+           - id: tool-skill
+             name: '@deepseek-ai/dsh-tool-skill'
+@@ -607,3 +611,19 @@
+   config:
+     default: chief
+     selectedDefault: chief
++- id: tool-visibility
++  name: dsh-tool-visibility
++  config:
++    policies:
++      researcher:
++        deny:
++          - $mcp
++      coder:
++        deny:
++          - $mcp
++      analyst:
++        deny:
++          - $mcp
++      tester:
++        deny:
++          - $mcp
 ```
 
 Строк про пресеты, `default` и `selectedDefault` дифф не содержит — это важно для
