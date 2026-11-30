@@ -1,0 +1,441 @@
+{
+  "artifact": "skill-mask live acceptance",
+  "date": "2026-11-30",
+  "stand": {
+    "repo": "/home/sfx/work/code/dsh-control-b",
+    "dsh_bin": "/home/sfx/dsh/node_modules/.bin/dsh",
+    "dsh_home": "/tmp/ms-acc/home",
+    "profile_copy": "/tmp/ms-acc/home/profiles/web",
+    "port": 18085,
+    "url": "http://127.0.0.1:18085/",
+    "xdg_runtime": "/tmp/ms-acc/xdg",
+    "workdir": "/tmp/ms-acc/work",
+    "session_root": "/tmp/ms-acc/home/sessions/--tmp-ms-acc-work--"
+  },
+  "boundaries": {
+    "live_profile": "/home/sfx/.dsh/profiles/web",
+    "live_patch_sha256_before": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+    "live_patch_sha256_after": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+    "live_untouched": true,
+    "dsh_service": "not touched (only a separate instance on 127.0.0.1:18085)",
+    "all_writes_under": "/tmp/ms-acc"
+  },
+  "mask": {
+    "researcher": {
+      "command": "node src/cli.ts mask skills --preset researcher --allow quick-research,universal-analysis --profile web --target-copy /tmp/ms-acc/home/profiles/web --apply",
+      "candidates": 25,
+      "candidate_sources": {
+        "preset-pool": 2,
+        "user-dsh": 19,
+        "user-agents": 0,
+        "host-office": 4
+      },
+      "office_origin": "assumed",
+      "stubs_created": 23,
+      "stubs_updated": 0,
+      "stubs_unchanged": 0,
+      "stubs_removed": 0,
+      "customSkillDirs_before": [
+        "/home/sfx/.dsh/skill-pools/researcher"
+      ],
+      "customSkillDirs_after": [
+        "/tmp/ms-acc/home/profiles/web/skill-masks/researcher",
+        "/home/sfx/.dsh/skill-pools/researcher"
+      ],
+      "patch_sha256_before": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+      "patch_sha256_after": "6adaeb262d70a5b6a18a381736495f2fa63f699b7e9ce828a99f22d2bb81bcc0",
+      "backup": "/tmp/ms-acc/home/profiles/web/backups/cordis.patch.yml.bak-dshcontrol-20261130T104219652Z",
+      "gate": {
+        "dumpConfig": "ok",
+        "dumpConfigSchema": "ok",
+        "tree_rows": 216,
+        "baseline_schema_errors": 10,
+        "new_schema_errors": 0
+      },
+      "stub_names": [
+        "copywriting",
+        "direct",
+        "dispatching-parallel-agents",
+        "frontend-backend-link-check",
+        "frontend-design",
+        "google-ads-audit",
+        "google-oauth-script",
+        "landing-page",
+        "marketing-agentic-search-optimizer",
+        "marketing-growth-hacker",
+        "marketing-seo-specialist",
+        "new-agent-preset",
+        "office",
+        "office-docx",
+        "office-pptx",
+        "office-xlsx",
+        "plan-mod",
+        "responsive-visual-qa",
+        "seo-geo-engine",
+        "stitch-mcp",
+        "systematic-debugging",
+        "universal-testing",
+        "youtube-content"
+      ],
+      "stub_sample": "---\nname: office\ndescription: \"Masked by dsh-control: not assigned to this preset.\"\ndisable-model-invocation: true\nuser-invocable: false\n---\n"
+    },
+    "tester": {
+      "command": "node src/cli.ts mask skills --preset tester --allow systematic-debugging,universal-testing --profile web --target-copy /tmp/ms-acc/home/profiles/web --apply",
+      "candidates": 25,
+      "stubs_created": 23,
+      "customSkillDirs_before": [
+        "/home/sfx/.dsh/skill-pools/tester"
+      ],
+      "customSkillDirs_after": [
+        "/tmp/ms-acc/home/profiles/web/skill-masks/tester",
+        "/home/sfx/.dsh/skill-pools/tester"
+      ],
+      "patch_sha256_before": "6adaeb262d70a5b6a18a381736495f2fa63f699b7e9ce828a99f22d2bb81bcc0",
+      "patch_sha256_after": "85590a4bffeae1addd31b7f3601a15b1b79e1f06815908e35d09bd5b078149f8",
+      "backup": "/tmp/ms-acc/home/profiles/web/backups/cordis.patch.yml.bak-dshcontrol-20261130T104855554Z",
+      "stub_names": [
+        "copywriting",
+        "direct",
+        "dispatching-parallel-agents",
+        "frontend-backend-link-check",
+        "frontend-design",
+        "google-ads-audit",
+        "google-oauth-script",
+        "landing-page",
+        "marketing-agentic-search-optimizer",
+        "marketing-growth-hacker",
+        "marketing-seo-specialist",
+        "new-agent-preset",
+        "office",
+        "office-docx",
+        "office-pptx",
+        "office-xlsx",
+        "plan-mod",
+        "quick-research",
+        "responsive-visual-qa",
+        "seo-geo-engine",
+        "stitch-mcp",
+        "universal-analysis",
+        "youtube-content"
+      ]
+    },
+    "chief": "no mask applied (control)",
+    "final_patch_sha256": "85590a4bffeae1addd31b7f3601a15b1b79e1f06815908e35d09bd5b078149f8",
+    "role_patch_hashes": {
+      "live": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+      "after_researcher_mask": "6adaeb262d70a5b6a18a381736495f2fa63f699b7e9ce828a99f22d2bb81bcc0",
+      "after_tester_mask": "85590a4bffeae1addd31b7f3601a15b1b79e1f06815908e35d09bd5b078149f8"
+    }
+  },
+  "sessions": {
+    "researcher": "session-c58451ae-6b91-4fd2-a25e-9b36ea53a7ad",
+    "researcher2": "session-63416dc6-c5b4-4c09-819f-99f83e10e381",
+    "researcher3": "session-f6fe19a3-8fb1-4dcc-921b-dd8656cb89d1",
+    "researcher4": "session-57e0b324-0a18-4835-8973-32c50742a6c5",
+    "researcher5": "session-fc23c387-d1c2-4eb8-b673-50eece023923",
+    "chief": "session-a4cea621-ec85-4c36-954b-4b5a41443882",
+    "tester": "session-22b2dcfb-eedd-4870-bfd0-b1501575ec5e"
+  },
+  "surfaces": [
+    {
+      "id": "4a",
+      "surface": "researcher model skill-catalog",
+      "expectation": "only quick-research, universal-analysis",
+      "fact": [
+        "quick-research",
+        "universal-analysis"
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "4b",
+      "surface": "researcher skills/list",
+      "expectation": "same list as model catalog",
+      "fact": [
+        "quick-research",
+        "universal-analysis"
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "4c",
+      "surface": "researcher skill(\"office\")",
+      "expectation": "refusal \"not available for model invocation\"",
+      "fact": "Error: skill \"office\" is not available for model invocation",
+      "verdict": "pass"
+    },
+    {
+      "id": "4d",
+      "surface": "researcher skill(\"quick-research\")",
+      "expectation": "body delivered",
+      "fact": "<skill_content name=\"quick-research\">\n<skill_resources>\nBase directory for this skill: /home/sfx/.dsh/skill-pools/researcher/quick-research\nResolve relative paths mentioned by this skill against the b",
+      "verdict": "pass"
+    },
+    {
+      "id": "4e",
+      "surface": "stubs not in catalog / no duplicate names",
+      "expectation": "no duplicated or stub-only names",
+      "fact": {
+        "duplicates": false,
+        "catalog_count": 2,
+        "unique": 2
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "5a",
+      "surface": "chief model skill-catalog",
+      "expectation": "pool (quick-research, dispatching-parallel-agents, plan-mod) + office, office-docx, office-pptx, office-xlsx",
+      "fact": [
+        "dispatching-parallel-agents",
+        "office",
+        "office-docx",
+        "office-pptx",
+        "office-xlsx",
+        "plan-mod",
+        "quick-research"
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "5b",
+      "surface": "chief skill(\"office\")",
+      "expectation": "body loaded",
+      "fact": "<skill_content name=\"office\">\n<skill_resources>\nBase directory for this skill: /home/sfx/dsh/node_modules/@deepseek-ai/dsh-skill-office/assets/office\nResolve relative paths mentioned by this skill aga",
+      "verdict": "pass"
+    },
+    {
+      "id": "6",
+      "surface": "researcher read/glob/grep",
+      "expectation": "all three work",
+      "fact": [
+        "<path>/tmp/ms-acc/work/hello.txt</path>\n<type>file</type>\n<content>\n1: hello from skill-mask acceptance stand\n\n(End of file - total 1 lines)\n</content>",
+        "sub/a.txt\nhello.txt",
+        "Found 1 match\n\nsub/a.txt\nLine 1: alpha needle line"
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "7",
+      "surface": "repeat --apply (researcher, tester)",
+      "expectation": "0 changed files, 0 patch changes",
+      "fact": {
+        "researcher": {
+          "created": 0,
+          "updated": 0,
+          "removed": 0,
+          "changedFiles": 0,
+          "patchChanged": false,
+          "sha_before": "6adaeb262d70a5b6a18a381736495f2fa63f699b7e9ce828a99f22d2bb81bcc0",
+          "sha_after": "6adaeb262d70a5b6a18a381736495f2fa63f699b7e9ce828a99f22d2bb81bcc0"
+        },
+        "tester": {
+          "created": 0,
+          "updated": 0,
+          "removed": 0,
+          "changedFiles": 0,
+          "patchChanged": false,
+          "sha_before": "85590a4bffeae1addd31b7f3601a15b1b79e1f06815908e35d09bd5b078149f8",
+          "sha_after": "85590a4bffeae1addd31b7f3601a15b1b79e1f06815908e35d09bd5b078149f8"
+        }
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "8a",
+      "surface": "tester model skill-catalog",
+      "expectation": "only systematic-debugging, universal-testing",
+      "fact": [
+        "systematic-debugging",
+        "universal-testing"
+      ],
+      "verdict": "pass"
+    },
+    {
+      "id": "8b",
+      "surface": "cross-preset isolation",
+      "expectation": "tester list has no researcher skills and vice versa",
+      "fact": {
+        "tester_skills_in_researcher": [],
+        "researcher_skills_in_tester": []
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "8c",
+      "surface": "researcher after tester mask",
+      "expectation": "still only its two",
+      "fact": [
+        "quick-research",
+        "universal-analysis"
+      ],
+      "verdict": "pass"
+    }
+  ],
+  "catalogs": {
+    "researcher_before_pv_full": "office, office-docx, office-pptx, office-xlsx, quick-research, universal-analysis",
+    "researcher_before_pv_acc": "office, office-docx, office-pptx, office-xlsx, quick-research, universal-analysis",
+    "researcher_after": [
+      "quick-research",
+      "universal-analysis"
+    ],
+    "chief": [
+      "dispatching-parallel-agents",
+      "office",
+      "office-docx",
+      "office-pptx",
+      "office-xlsx",
+      "plan-mod",
+      "quick-research"
+    ],
+    "tester": [
+      "systematic-debugging",
+      "universal-testing"
+    ],
+    "checked_absent_in_researcher": [
+      "copywriting",
+      "direct",
+      "dispatching-parallel-agents",
+      "frontend-backend-link-check",
+      "frontend-design",
+      "google-ads-audit",
+      "google-oauth-script",
+      "landing-page",
+      "marketing-agentic-search-optimizer",
+      "marketing-growth-hacker",
+      "marketing-seo-specialist",
+      "new-agent-preset",
+      "office",
+      "office-docx",
+      "office-pptx",
+      "office-xlsx",
+      "plan-mod",
+      "responsive-visual-qa",
+      "seo-geo-engine",
+      "stitch-mcp",
+      "systematic-debugging",
+      "universal-testing",
+      "youtube-content"
+    ],
+    "absent_leaks": []
+  },
+  "verbatim": {
+    "researcher_catalog_text": "<system-reminder>\nA skill is a reusable set of task-specific instructions. The following skills are available in this session:\n\n<available_skills>\n- `quick-research`: Веб-исследование для сравнений, проверки гипотез и решений.\n- `universal-analysis`: Универсальный анализ сложных вопросов, аргументов, материалов и ответов ИИ. Выявляет ошибки, допущения, причины, риски и альтернативы. Только анализ, без выполнения действий.\n</available_skills>\n\nIf the user names a skill, or the task clearly matches a skill's description, call the `skill` tool with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.\nA user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.\n</system-reminder>",
+    "researcher_catalog_text_before": "<system-reminder>\nA skill is a reusable set of task-specific instructions. The following skills are available in this session:\n\n<available_skills>\n- `office`: Create or edit Office files; inspect Office files and PDFs. Load before rendering, conversion, or recalculation to enable office_render, office_convert, and office_recalculate next step.\n- `office-docx`: Create, read, edit, and validate Word documents (.docx).\n- `office-pptx`: Create, read, edit, and validate PowerPoint presentations (.pptx).\n- `office-xlsx`: Read, create, edit, and validate Excel workbooks, data, and formulas (.xlsx).\n- `quick-research`: Веб-исследование для сравнений, проверки гипотез и решений.\n- `universal-analysis`: Универсальный анализ сложных вопросов, аргументов, материалов и ответов ИИ. Выявляет ошибки, допущения, причины, риски и альтернативы. Только анализ, без выполнения действий.\n</available_skills>\n\nIf the user names a skill, or the task clearly matches a skill's description, call the `skill` tool with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.\nA user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.\n</system-reminder>",
+    "chief_catalog_text": "<system-reminder>\nA skill is a reusable set of task-specific instructions. The following skills are available in this session:\n\n<available_skills>\n- `dispatching-parallel-agents`: 2+ независимых задач без общего состояния: «распараллель», «разбей на независимые задачи», «запусти параллельно». Один агент на домен проблемы.\n- `office`: Create or edit Office files; inspect Office files and PDFs. Load before rendering, conversion, or recalculation to enable office_render, office_convert, and office_recalculate next step.\n- `office-docx`: Create, read, edit, and validate Word documents (.docx).\n- `office-pptx`: Create, read, edit, and validate PowerPoint presentations (.pptx).\n- `office-xlsx`: Read, create, edit, and validate Excel workbooks, data, and formulas (.xlsx).\n- `plan-mod`: Планы по репозиторию для изменений кода, рефакторинга, архитектурных решений и аудитов: «составь план», «спланируй», «разберись как сделать», «подготовь аудит», «plan this», «design an approach».\n- `quick-research`: Веб-исследование для сравнений, проверки гипотез и решений.\n</available_skills>\n\nIf the user names a skill, or the task clearly matches a skill's description, call the `skill` tool with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.\nA user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.\n</system-reminder>",
+    "tester_catalog_text": "<system-reminder>\nA skill is a reusable set of task-specific instructions. The following skills are available in this session:\n\n<available_skills>\n- `systematic-debugging`: Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes\n- `universal-testing`: Маршрутизация задач тестирования кода: новые фичи, баги, PR, UI и проверка готовности.\n</available_skills>\n\nIf the user names a skill, or the task clearly matches a skill's description, call the `skill` tool with the exact skill name before taking task actions. Load all applicable skills, then follow their full instructions. This catalog contains summaries only; do not infer or follow a skill's instructions until it has been loaded.\nA user may also invoke a skill directly; its <skill_content> block then appears in this conversation. Follow it, and do not call the `skill` tool again for that skill.\n</system-reminder>",
+    "office_refusal": "Error: skill \"office\" is not available for model invocation",
+    "office_refusal_isError": true,
+    "quick_research_result_prefix": "<skill_content name=\"quick-research\">\n<skill_resources>\nBase directory for this skill: /home/sfx/.dsh/skill-pools/researcher/quick-research\nResolve relative paths mentioned by this skill against the base directory before using them. Load referenced resources only as needed.\n</skill_resources>\n\n<skill_instructions>\n# Quick Research\n\nПроведи исследование, достаточное для обоснованного решения, без лишней глубины.\n\n1. **Сначала свои данные:** проверь доступные отчёты, конфиги и прошлые исследования. Не заявляй о доступе к данным, которых у тебя нет.\n2. **Уточни задачу:** если неоднозначность влияет на вывод — задай один вопрос. Для сложных исследований определи цель и план из 3–5 пунктов.\n3. **Исследуй:** начни с первоисточников и официальных данных, затем используй независимые отраслевые источники. Учитывай актуальность, методологию и возможную предвзятость.\n4. **Проверь выводы:** перепров",
+    "chief_office_result_prefix": "<skill_content name=\"office\">\n<skill_resources>\nBase directory for this skill: /home/sfx/dsh/node_modules/@deepseek-ai/dsh-skill-office/assets/office\nResolve relative paths mentioned by this skill against the base directory before using them. Load referenced resources only as needed.\n</skill_resources>\n\n<skill_instructions>\n# Office task routing\n\nLoad `office-docx`, `office-pptx`, or `office-xlsx` to create, read, or edit; operations alone need no format skill.\n\nIf `office_render`, `office_convert`, or `office_recalculate` is not in your tools, load `office` with `skill`; they appear next step",
+    "read_glob_grep": [
+      {
+        "isError": false,
+        "text": "<path>/tmp/ms-acc/work/hello.txt</path>\n<type>file</type>\n<content>\n1: hello from skill-mask acceptance stand\n\n(End of file - total 1 lines)\n</content>"
+      },
+      {
+        "isError": false,
+        "text": "sub/a.txt\nhello.txt"
+      },
+      {
+        "isError": false,
+        "text": "Found 1 match\n\nsub/a.txt\nLine 1: alpha needle line"
+      }
+    ],
+    "skills_list_researcher": {
+      "skills": [
+        {
+          "name": "quick-research",
+          "path": "/home/sfx/.dsh/skill-pools/researcher/quick-research/SKILL.md",
+          "description": "Веб-исследование для сравнений, проверки гипотез и решений.",
+          "modelInvocable": true
+        },
+        {
+          "name": "universal-analysis",
+          "path": "/home/sfx/.dsh/skill-pools/researcher/universal-analysis/SKILL.md",
+          "description": "Универсальный анализ сложных вопросов, аргументов, материалов и ответов ИИ. Выявляет ошибки, допущения, причины, риски и альтернативы. Только анализ, без выполнения действий.\n",
+          "modelInvocable": true
+        }
+      ]
+    },
+    "skills_list_chief": {
+      "skills": [
+        {
+          "name": "dispatching-parallel-agents",
+          "path": "/home/sfx/.dsh/skill-pools/chief/dispatching-parallel-agents/SKILL.md",
+          "description": "2+ независимых задач без общего состояния: «распараллель», «разбей на независимые задачи», «запусти параллельно». Один агент на домен проблемы.",
+          "modelInvocable": true
+        },
+        {
+          "name": "office",
+          "description": "Create or edit Office files; inspect Office files and PDFs. Load before rendering, conversion, or recalculation to enable office_render, office_convert, and office_recalculate next step.",
+          "modelInvocable": true
+        },
+        {
+          "name": "office-docx",
+          "description": "Create, read, edit, and validate Word documents (.docx).",
+          "modelInvocable": true
+        },
+        {
+          "name": "office-pptx",
+          "description": "Create, read, edit, and validate PowerPoint presentations (.pptx).",
+          "modelInvocable": true
+        },
+        {
+          "name": "office-xlsx",
+          "description": "Read, create, edit, and validate Excel workbooks, data, and formulas (.xlsx).",
+          "modelInvocable": true
+        },
+        {
+          "name": "plan-mod",
+          "path": "/home/sfx/.dsh/skill-pools/chief/plan-mod/SKILL.md",
+          "description": "Планы по репозиторию для изменений кода, рефакторинга, архитектурных решений и аудитов: «составь план», «спланируй», «разберись как сделать», «подготовь аудит», «plan this», «design an approach».",
+          "modelInvocable": true
+        },
+        {
+          "name": "quick-research",
+          "path": "/home/sfx/.dsh/skill-pools/chief/quick-research/SKILL.md",
+          "description": "Веб-исследование для сравнений, проверки гипотез и решений.",
+          "modelInvocable": true
+        }
+      ]
+    },
+    "skills_list_tester": {
+      "skills": [
+        {
+          "name": "systematic-debugging",
+          "path": "/home/sfx/.dsh/skill-pools/tester/systematic-debugging/SKILL.md",
+          "description": "Use when encountering any bug, test failure, or unexpected behavior, before proposing fixes",
+          "modelInvocable": true
+        },
+        {
+          "name": "universal-testing",
+          "path": "/home/sfx/.dsh/skill-pools/tester/universal-testing/SKILL.md",
+          "description": "Маршрутизация задач тестирования кода: новые фичи, баги, PR, UI и проверка готовности.",
+          "modelInvocable": true
+        }
+      ]
+    }
+  },
+  "observations": [
+    {
+      "kind": "harness",
+      "text": "session/prompt mode=queue on an already completed session (session-c58451ae) returned accepted:true but produced no new turn/end; mode=steer on the same session ran turn 2 immediately. Not reproducible as a mask effect; all catalog checks were repeated on fresh sessions."
+    },
+    {
+      "kind": "stand",
+      "text": "profile copy keeps a relative symlink node_modules/dsh-taskkeeper -> ../../../../work/code/dsh-recovery that resolves inside the copy to /tmp/ms-acc/work/code/dsh-recovery (missing), so boot logs \"skipping profile bundle dsh-taskkeeper\". Affects a top-level bundle, not skill masks or skill catalogs."
+    },
+    {
+      "kind": "mask",
+      "text": "office host-provider candidate set was taken from the known list (origin=assumed), not from package assets; at runtime the engine resolved office from /home/sfx/dsh/node_modules/@deepseek-ai/dsh-skill-office/assets/office, so all 4 names matched."
+    }
+  ],
+  "not_covered": [
+    "UI slash-menu rendering in a browser (skills/list was called over RPC, not observed in the GUI); the Remote is the same source the client uses.",
+    "Mask behavior for presets other than researcher and tester (coder/analyst) was not applied or checked.",
+    "Behavior when the office skill set changes (new office-* asset) — the CLI would use the assumed 4-name list unless package assets resolve.",
+    "Concurrent HMR replacement of a live session mid-turn (the tester mask was applied while the instance was running; new sessions picked it up, an in-flight turn was not exercised).",
+    "Repeated apply on a live profile (~/.dsh) was intentionally not tested; only on the /tmp copy."
+  ]
+}
