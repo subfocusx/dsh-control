@@ -2,14 +2,14 @@
 /**
  * dsh-control — CLI for managing capabilities of DeepSeek Harness agent presets.
  *
- * Command router. v0 ships `check` (read-only diagnostics, no writes);
- * plan/apply/diff/rollback are placeholders that report "not implemented".
+ * Command router: `check` (read-only diagnostics) and the write-layer commands
+ * `plan`, `apply`, `diff`, `rollback`. Writes require an explicit profile copy
+ * (`--target-copy`); the live profile is refused without `--i-know`.
  *
  * Exit codes:
  *   0 success
- *   1 runtime error (e.g. profile not found)
- *   2 usage error (unknown command / unknown option / bad value)
- *   3 command not implemented yet
+ *   1 runtime error (I/O, unreadable profile)
+ *   2 usage / intent / gate error (nothing was written)
  */
 
 import { readFileSync, realpathSync } from 'node:fs';
@@ -18,17 +18,16 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { runCheck } from './commands/check.ts';
+import { runApply, runDiff, runPlan, runRollback } from './commands/write.ts';
 import { DEFAULT_PROFILE } from './lib/paths.ts';
 import type { Format } from './lib/report.ts';
 
 export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
 export const EXIT_USAGE = 2;
-export const EXIT_NOT_IMPLEMENTED = 3;
 
-export const NOT_IMPLEMENTED_COMMANDS = ['plan', 'apply', 'diff', 'rollback'] as const;
-export type NotImplementedCommand = (typeof NOT_IMPLEMENTED_COMMANDS)[number];
-export type Command = 'check' | NotImplementedCommand;
+export const COMMANDS = ['check', 'plan', 'apply', 'diff', 'rollback'] as const;
+export type Command = (typeof COMMANDS)[number];
 
 const USAGE = `dsh-control — управление возможностями агентских пресетов DSH
 
@@ -37,32 +36,41 @@ const USAGE = `dsh-control — управление возможностями �
 
 Команды:
   check      read-only диагностика профиля: пресеты, скиллы, инструменты, модель
-  plan       предложить изменения профильного cordis.patch.yml (не реализовано в v0)
-  apply      применить изменения к копии профиля (не реализовано в v0)
-  diff       показать дифф изменений (не реализовано в v0)
-  rollback   откатить последнюю операцию (не реализовано в v0)
+  plan       показать диффы (файл + собранное дерево), ничего не записывая
+  apply      план + гейт валидации + атомарная запись с бэкапом
+  diff       сравнить текущий патч с последним бэкапом
+  rollback   восстановить бэкап побайтово (--last или --to <file>)
 
 Опции:
-  --profile <name>   имя профиля DSH (по умолчанию: ${DEFAULT_PROFILE})
-  --format <fmt>     table | json (по умолчанию: table)
-  -h, --help         эта справка
-  -v, --version      версия
+  --profile <name>     имя профиля DSH (по умолчанию: ${DEFAULT_PROFILE})
+  --target-copy <dir>  копия профиля — единственная цель записи
+  --intent <file>      JSON-интент для plan/apply
+  --i-know             разрешить запись в живой профиль (по умолчанию отказ)
+  --last               для rollback: последний бэкап; для diff: последний бэкап
+  --to <file>          для rollback: конкретный файл бэкапа
+  --format <fmt>       table | json (по умолчанию: table)
+  -h, --help           эта справка
+  -v, --version        версия
 
 Переменные окружения:
   DSH_HOME   корень DSH (по умолчанию: ~/.dsh)
 
 Коды возврата:
   0  успех
-  1  ошибка выполнения
-  2  ошибка использования
-  3  команда ещё не реализована
+  1  ошибка выполнения (I/O)
+  2  ошибка использования, интента или гейта: файл не изменён
 
-Профиль не изменяется: v0 пишет только в stdout/stderr.`;
+Запись по умолчанию разрешена только в копию профиля.`;
 
 export type CliOptions = {
   command: Command | null;
   profile: string;
   format: Format;
+  intent: string | null;
+  targetCopy: string | null;
+  iKnow: boolean;
+  last: boolean;
+  to: string | null;
   help: boolean;
   version: boolean;
   error: string | null;
@@ -73,7 +81,7 @@ function isFormat(value: string): value is Format {
 }
 
 function isCommand(value: string): value is Command {
-  return value === 'check' || (NOT_IMPLEMENTED_COMMANDS as readonly string[]).includes(value);
+  return (COMMANDS as readonly string[]).includes(value);
 }
 
 /** Parse argv (without node and script path). Never throws; reports a usage error instead. */
@@ -82,6 +90,11 @@ export function parseArgs(argv: string[]): CliOptions {
     command: null,
     profile: DEFAULT_PROFILE,
     format: 'table',
+    intent: null,
+    targetCopy: null,
+    iKnow: false,
+    last: false,
+    to: null,
     help: false,
     version: false,
     error: null,
@@ -98,6 +111,30 @@ export function parseArgs(argv: string[]): CliOptions {
     }
     if (arg === '-v' || arg === '--version') {
       options.version = true;
+      continue;
+    }
+    if (arg === '--i-know') {
+      options.iKnow = true;
+      continue;
+    }
+    if (arg === '--last') {
+      options.last = true;
+      continue;
+    }
+    const valued: [string, 'intent' | 'targetCopy' | 'to'][] = [
+      ['--intent', 'intent'],
+      ['--target-copy', 'targetCopy'],
+      ['--to', 'to'],
+    ];
+    const matched = valued.find(([flag]) => arg === flag || arg.startsWith(`${flag}=`));
+    if (matched !== undefined) {
+      const [flag, key] = matched;
+      const value = arg.startsWith(`${flag}=`) ? arg.slice(flag.length + 1) : argv[++index];
+      if (value === undefined || value.length === 0) {
+        options.error = `опция ${flag} требует значение`;
+        return options;
+      }
+      options[key] = value;
       continue;
     }
     if (arg === '--profile' || arg.startsWith('--profile=')) {
@@ -177,17 +214,29 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
     return EXIT_OK;
   }
 
-  if (options.command === 'check') {
-    return runCheck({ profile: options.profile, format: options.format, env });
-  }
+  const writeOptions = {
+    profile: options.profile,
+    targetCopy: options.targetCopy,
+    intent: options.intent,
+    iKnow: options.iKnow,
+    last: options.last,
+    to: options.to,
+    format: options.format,
+    env,
+  };
 
-  process.stdout.write(
-    `not implemented in v0 skeleton: ${options.command}\n`,
-  );
-  process.stderr.write(
-    `note: команда "${options.command}" появится вместе с write-layer (см. docs/v0-plan.md, пакет B)\n`,
-  );
-  return EXIT_NOT_IMPLEMENTED;
+  switch (options.command) {
+    case 'check':
+      return runCheck({ profile: options.profile, format: options.format, env });
+    case 'plan':
+      return runPlan(writeOptions);
+    case 'apply':
+      return runApply(writeOptions);
+    case 'diff':
+      return runDiff(writeOptions);
+    case 'rollback':
+      return runRollback(writeOptions);
+  }
 }
 
 /** Execute main() only when started directly, not when imported by tests. */
