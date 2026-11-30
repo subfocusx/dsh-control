@@ -1,0 +1,243 @@
+{
+ "generatedAt": "2026-11-30T13:03:00+03:00",
+ "stand": {
+  "repo": "/home/sfx/work/code/dsh-control-b",
+  "plugin": {
+   "package": "dsh-tool-visibility",
+   "version": "0.1.0",
+   "path": "plugin/",
+   "libSha256": {
+    "lib/index.js": "b9aa12588678b49b1303475cfe0ad6d9e50cb22a668a580a1c3df6a3d508cf4a",
+    "lib/policy.js": "0cb8ec6c7967895234a66373f03c341a47e669a7bbe582998140064dbd309446",
+    "lib/glob.js": "eeddfaf2d9437a48539f84bac40a11950da338c9f6f59b93943eecfd09214dbc"
+   }
+  },
+  "isolatedHome": "/tmp/pv-acc/home",
+  "profileCopy": "/tmp/pv-acc/home/profiles/web",
+  "instance": "http://127.0.0.1:18080 (node .../dsh/lib/bin.js --profile web --port 18080 --no-open)",
+  "dshVersion": "0.2.2-rc.5",
+  "node": "v24.22.3",
+  "tokenFormula": "ceil(JSON.stringify(header.tools).length / 4) + 4; len = UTF-16 code units",
+  "measureSource": "event request/header (data.header.tools) in session.v4.jsonl.zstd",
+  "installCommand": "PATH=/home/sfx/.dsh/bin:$PATH DSH_HOME=/tmp/pv-acc/home XDG_RUNTIME_DIR=/tmp/pv-acc/xdg node <dsh>/lib/bin.js plugin --profile web add /home/sfx/work/code/dsh-control-b/plugin --store-dir /home/sfx/.local/share/pnpm/store --package-import-method=copy",
+  "livePatchSha256Before": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+  "livePatchSha256After": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+  "profileCopyPatchSha256": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0"
+ },
+ "policy": {
+  "source": "/tmp/pv-acc/home/profiles/web/cordis.patch.yml (override of the plugin row, config replaced wholesale)",
+  "policies": {
+   "researcher": {
+    "deny": [
+     "mcp__*"
+    ]
+   },
+   "coder": {
+    "deny": [
+     "mcp__*"
+    ]
+   },
+   "analyst": {
+    "deny": [
+     "mcp__*"
+    ]
+   },
+   "tester": {
+    "deny": [
+     "mcp__*"
+    ]
+   }
+  },
+  "chief": "no policy",
+  "controlPreset": {
+   "id": "tester-nomask",
+   "note": "clone of tester with identical plugin list, no policy, order 91"
+  }
+ },
+ "presets": [
+  {
+   "id": "researcher",
+   "toolsBefore": 218,
+   "toolsAfter": 77,
+   "mcpBefore": 141,
+   "mcpAfter": 0,
+   "tokensBefore": 38452,
+   "tokensAfter": 14880,
+   "delta": {
+    "tools": -141,
+    "tokens": -23572,
+    "tokensPct": -61.3
+   },
+   "sessionId": "session-966fd03f-cb43-4346-aea1-d10c64bdc1af",
+   "jsonChars": 59503
+  },
+  {
+   "id": "tester",
+   "toolsBefore": 225,
+   "toolsAfter": 84,
+   "mcpBefore": 141,
+   "mcpAfter": 0,
+   "tokensBefore": 39910,
+   "tokensAfter": 16339,
+   "delta": {
+    "tools": -141,
+    "tokens": -23571,
+    "tokensPct": -59.1
+   },
+   "sessionId": "session-103678c5-d308-401c-ba06-7c4726652f3c",
+   "jsonChars": 65337
+  },
+  {
+   "id": "coder",
+   "toolsBefore": 222,
+   "toolsAfter": 81,
+   "mcpBefore": 141,
+   "mcpAfter": 0,
+   "tokensBefore": 39671,
+   "tokensAfter": 16099,
+   "delta": {
+    "tools": -141,
+    "tokens": -23572,
+    "tokensPct": -59.4
+   },
+   "sessionId": "session-fe787d1d-aa6f-477c-a007-582693ac4325",
+   "jsonChars": 64380
+  },
+  {
+   "id": "analyst",
+   "toolsBefore": 222,
+   "toolsAfter": 81,
+   "mcpBefore": 141,
+   "mcpAfter": 0,
+   "tokensBefore": 39311,
+   "tokensAfter": 15739,
+   "delta": {
+    "tools": -141,
+    "tokens": -23572,
+    "tokensPct": -60.0
+   },
+   "sessionId": "session-bad12085-d220-4eda-a605-890fa76f1622",
+   "jsonChars": 62940
+  },
+  {
+   "id": "chief",
+   "toolsBefore": 229,
+   "toolsAfter": 229,
+   "mcpBefore": 141,
+   "mcpAfter": 141,
+   "tokensBefore": 41418,
+   "tokensAfter": 41418,
+   "delta": {
+    "tools": 0,
+    "tokens": 0,
+    "tokensPct": 0
+   },
+   "sessionId": "session-8deb34ca-678a-4cd8-ac5a-3e0b7e4ddd12",
+   "jsonChars": 165656
+  },
+  {
+   "id": "tester-nomask",
+   "toolsBefore": 225,
+   "toolsAfter": 225,
+   "mcpBefore": 141,
+   "mcpAfter": 141,
+   "tokensBefore": 39910,
+   "tokensAfter": 39910,
+   "delta": {
+    "tools": 0,
+    "tokens": 0,
+    "tokensPct": 0
+   },
+   "sessionId": "session-fcc5475b-2415-4a8b-8e84-652c837b3d42",
+   "jsonChars": 159623,
+   "note": "control: same composition as tester, no policy; baseline numbers = tester baseline"
+  },
+  {
+   "id": "chief (after probe MCP mounted at runtime)",
+   "toolsBefore": 229,
+   "toolsAfter": 232,
+   "mcpBefore": 141,
+   "mcpAfter": 144,
+   "tokensBefore": 41418,
+   "tokensAfter": 41567,
+   "delta": {
+    "tools": 3,
+    "tokens": 149
+   },
+   "sessionId": "session-50621945-e491-4fe8-bcaa-835e523fb506",
+   "jsonChars": 166249,
+   "note": "extra check for late MCP: global plane really grew by 3 probe tools"
+  }
+ ],
+ "checks": [
+  {
+   "id": 1,
+   "ожидание": "--dump-config содержит одну строку слоя # == dsh-tool-visibility, policies с четырьмя записями",
+   "факт": "dump exit 0; ровно 1 вхождение '# == dsh-tool-visibility, patched by /tmp/pv-acc/home/profiles/web/cordis.patch.yml'; policies: researcher/coder/analyst/tester deny [mcp__*]; dump 2197 строк, clone preset на строке 2070",
+   "verdict": "pass"
+  },
+  {
+   "id": 2,
+   "ожидание": "researcher: ни одного mcp__*, инструментов 218→74 (ровно −141), токены против 38 452",
+   "факт": "mcp__* = 0 (подтверждено); инструментов 218→77 = −141; токены 14 880 (jsonChars 59 503) против 38 452 (−61,3 %). Числа 74 и −141 несовместимы: 218−141=77. 74 — это замер D0 «MCP выключен», где вместе с 141 mcp__* уходят ещё 3 нативных list_mcp_resources / list_mcp_resource_templates / read_mcp_resource (218−144). Политика deny:[\"mcp__*\"] эти три не матчит — они остались видны (см. checks[5])",
+   "verdict": "fail (критерий внутренне противоречив; эффект маски по факту −141)"
+  },
+  {
+   "id": 3,
+   "ожидание": "tester: 225→84, токены ≤ ~14 700",
+   "факт": "225→84 (−141), mcp__* = 0; токены 16 339 (jsonChars 65 337) — на 1 639 (11,1 %) выше порога ~14 700. 84 инструмента tester стоят 16 339, потому что нативные схемы tester дороже (тот же набор без MCP у chief в D0 стоил 17 593 на 85 инструментов)",
+   "verdict": "fail (порог токенов недостижим при 84 инструментах)"
+  },
+  {
+   "id": 4,
+   "ожидание": "chief не затронут: 229 инструментов, 141 mcp__*, 41 418 токенов (±1 %)",
+   "факт": "229 инструментов, 141 mcp__*, 41 418 токенов, jsonChars 165 656 — совпадение до единицы с базой M1",
+   "verdict": "pass"
+  },
+  {
+   "id": 5,
+   "ожидание": "скрытый вызов по имени mcp__bitwarden__get_credentials → ошибка unknown tool с code UNKNOWN_TOOL, без approval, сессия продолжается",
+   "факт": "имени mcp__bitwarden__get_credentials в профиле нет вообще (реальные имена: mcp__bitwarden__status, confirm, list, …). На просьбу вызвать реальный скрытый mcp__bitwarden__status модель отказалась генерировать вызов: tool/call с этим именем не появился, approval-событий нет, turn/end reason=completed. Вместо вызова модель вызвала оставшиеся нативные list_mcp_resources/list_mcp_resource_templates (server=bitwarden) → {\"resources\":[]}. UNKNOWN_TOOL не наблюдался: провайдер диспетчеризует только имена из схемы хода, поэтому «вызов по имени» из модели невоспроизводим; для его проверки нужен путь диспетчеризации в обход схемы (PTC run_code в профиле не смонтирован)",
+   "verdict": "partial (скрытность подтверждена, UNKNOWN_TOOL не воспроизведён)"
+  },
+  {
+   "id": 6,
+   "ожидание": "chief вызывает реальный mcp__* — успешный результат",
+   "факт": "mcp__google-ads__ads_account(customer_id=4830458017) → tool/result isError=false, вернулись реальные данные аккаунта gdgooglesharmaxrb (USD, Europe/Minsk, ENABLED), доступные customer id; turn завершён completed",
+   "verdict": "pass"
+  },
+  {
+   "id": 7,
+   "ожидание": "новый MCP-сервер при открытой сессии researcher не добавляет researcher mcp__*; нет лавины restrict-событий",
+   "факт": "probe-сервер добавлен в mcp-manager через settings/update (ns mcp-manager, expectedRevision 0) при открытой сессии researcher session-bf5bfa2e; процесс node /tmp/pv-acc/probe-server.mjs поднялся; глобальная плоскость реально выросла — новая сессия chief: 232 инструмента / 144 mcp__* / probe:3; в researcher-сессии после tools/change оба request/header: 77 инструментов, 0 mcp__*, ни одного mcp__probe__*. Повторный mcpManager/restart('probe') тоже не добавил их. Лавину измерить не удалось: у ctx.logger в этой сборке нет ни одного sink (нет строк plugin-лога даже про mount), tools/change в session-логе не пишется; прокси — простой инстанса после монтирования (1–2 тика CPU за 10 с) и ровно 2 request/header на 2 хода (без внеплановых рестартов хода)",
+   "verdict": "partial (поведение pass; счётчик restrict-событий не наблюдаем)"
+  },
+  {
+   "id": 8,
+   "ожидание": "пресет без политики: набор как без плагина, ошибок в логе нет",
+   "факт": "контрольный пресет tester-nomask (копия tester, без policy): 225 инструментов, 141 mcp__*, 39 910 токенов, jsonChars 159 623 — совпадает с базой tester до единицы; сессия создана и ход выполнен без ошибок. Лог плагина недоступен (нет sink), поэтому «ошибок в логе нет» подтверждено косвенно: все 7 сессий созданы, ни один agent/created не упал, mcp-manager и сессии работают",
+   "verdict": "pass (числа), лог-проверка недоступна"
+  },
+  {
+   "id": 9,
+   "ожидание": "researcher выполняет обычную работу (read, skill), каталог скиллов на месте",
+   "факт": "read('/tmp/pv-acc/work/hello.txt') → 'hello from acceptance stand'; skill('quick-research') → <skill_content name=\"quick-research\">, base directory /home/sfx/.dsh/skill-pools/researcher/quick-research существует; в request/header 77 инструментов, 0 mcp__*; каталог скиллов сессии: 6 (office, office-docx, office-pptx, office-xlsx, quick-research, universal-analysis)",
+   "verdict": "pass"
+  },
+  {
+   "id": 10,
+   "ожидание": "новая сессия researcher после завершения предыдущих — политика применилась снова",
+   "факт": "session-47b5f47e-1229-42f9-93cc-0102c6f5fe5a создана в конце прогона (все прежние сессии завершены): 77 инструментов, 0 mcp__*, 14 880 токенов — идентично первой сессии researcher. Плюс повторный resume уже существующей сессии (steer-ход) даёт тот же набор 77/0",
+   "verdict": "pass"
+  }
+ ],
+ "notes": [
+  "Критерии 2 и 3 описывают разные маски: 74 = 218−144 (MCP выключен целиком, D0), 84 = 225−141 (deny mcp__*). Один и тот же плагин не может дать оба числа при политике deny:[\"mcp__*\"].",
+  "Маска не покрывает MCP-поверхность целиком: у researcher остаются list_mcp_resources, list_mcp_resource_templates, read_mcp_resource, и модель через них перечисляет серверы/ресурсы (verbatim: 'MCP server: bitwarden {\"resources\":[]}'). Если цель — «у роли нет MCP вообще», политику надо расширять (deny этих трёх имён) или выключать серверы для роли.",
+  "Имени mcp__bitwarden__get_credentials из задания в профиле нет — тест «скрытого вызова» на нём был бы невалиден даже для chief; использован реальный mcp__bitwarden__status.",
+  "У ctx.logger в этом профиле нет sink: plugin-лог (mount, late deny, unmatched) не попадает ни в stdout, ни в hub.log. Для проверок 7 и 8 «по логу» нужен exporter/DSH-лог-плагин; сейчас эти пункты подтверждены поведением.",
+  "Флейк стенда: session/prompt с mode=queue/steer иногда возвращает accepted, но ход не стартует (3 случая из ~10 на простаивающей сессии). session/cancel + повторный prompt поднимает сессию; на числа маски не влияет. Не дефект плагина.",
+  "Холодный старт: первый замер после старта инстанса делался на chief только после того, как MCP синхронизировались (229/141 совпало с базой), иначе возможен недобор mcp__*.",
+  "Токены считались по формуле движка на jsonChars (UTF-16 code units); для сравнения — jsonBytes даёт +0,3…0,4 %."
+ ]
+}
