@@ -1,0 +1,401 @@
+# DSH live sessions snapshot BEFORE restart (pre-start baseline)
+# captured: 2026-11-30T17:01:27+03:00
+# host: sfx  user: sfx
+# purpose: compare after dsh.service restart (this file is evidence, not config)
+
+## 1. top-level workspace dirs under ~/.dsh/sessions/ (mtime long-iso, size)
+# cmd: ls -la --time-style=long-iso ~/.dsh/sessions/
+total 104
+drwx------  19 sfx sfx  4096 2026-11-30 10:53 .
+drwx------  15 sfx sfx  4096 2026-11-30 09:55 ..
+drwx------   3 sfx sfx  4096 2026-11-30 10:53 --home-sfx-work-code-automatization--
+drwx------  42 sfx sfx  4096 2026-11-30 17:00 --home-sfx-work-code-dsh-control-b--
+drwx------  50 sfx sfx  4096 2026-11-30 11:21 --home-sfx-work-code-dsh-recovery--
+drwx------  14 sfx sfx  4096 2026-11-30 01:02 --home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--
+drwx------   4 sfx sfx  4096 2026-11-30 10:54 --home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-781c43db-88b0-4955-9615-7ef39c4199ff--
+drwx------   4 sfx sfx  4096 2026-11-30 01:11 --home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-7d52a276-e883-4db4-82fc-4511a1a0222e--
+drwx------   4 sfx sfx  4096 2026-11-30 01:14 --home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-cff8f199-c6da-46b1-8442-a1575250a049--
+drwx------   3 sfx sfx  4096 2026-11-30 00:12 --home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-fc9de619-7aea-4cfe-9981-068fcf7bfe36--
+drwx------   9 sfx sfx  4096 2026-11-30 10:29 --home-sfx-work-code-dsh-skill-bot--
+drwx------   3 sfx sfx  4096 2026-11-26 21:54 --home-sfx-work-code-sharmax--
+drwx------   3 sfx sfx  4096 2026-11-26 21:55 --home-sfx-work-code-sharmax-quad-quiz--
+drwx------   3 sfx sfx  4096 2026-11-26 21:54 --home-sfx-work-code-sharmax-quiz-kz--
+drwx------   3 sfx sfx  4096 2026-11-30 10:47 --home-sfx-work-code-xdray--
+drwx------ 240 sfx sfx 28672 2026-11-30 11:32 --home-sfx-work-deepseek-main--
+drwx------   3 sfx sfx  4096 2026-11-30 00:00 --home-sfx-work-deepseek-main-.dsh-workflow-artifacts-6ea8e5d2-a092-49e5-973b-ea50a0d0a9c4--
+drwx------   3 sfx sfx  4096 2026-11-30 00:01 --home-sfx-work-deepseek-main-.dsh-workflow-artifacts-b5c9879b-8189-4ce1-9a43-e614932f67af--
+drwx------   4 sfx sfx  4096 2026-11-26 20:41 --home-sfx-work-main--
+
+## 2. counts
+workspace_dirs_count (top-level entries) = 17
+leaf_session_dirs_count (all session dirs, recursion 2) = 361
+session_files_jsonl_count = 722
+
+## 3. three most recent leaf session dirs (id from name)
+# cmd: find ~/.dsh/sessions -mindepth 2 -maxdepth 2 -type d -printf '%T@ %TY-%Tm-%Td %TH:%TM %p\n' | sort -rn | head -3
+mtime=2026-11-30 17:00  size=84K  id=fb042196-9bae-4468-b34b-d0527b9738b9  dir=/home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/fb042196-9bae-4468-b34b-d0527b9738b9
+mtime=2026-11-30 16:42  size=68K  id=mnemon-review-v1-147f5bd1-2a09-457d-988e-61b03c31d7f6  dir=/home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-v1-147f5bd1-2a09-457d-988e-61b03c31d7f6
+mtime=2026-11-30 16:42  size=8.0K  id=mnemon-review-owner-v1-6a699f63-d8dc-449e-844c-4ca0e1153cb3  dir=/home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-owner-v1-6a699f63-d8dc-449e-844c-4ca0e1153cb3
+
+## 4. full leaf session list (mtime, size, path) — newest first
+2026-11-30 17:00  84K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/fb042196-9bae-4468-b34b-d0527b9738b9
+2026-11-30 16:42  68K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-v1-147f5bd1-2a09-457d-988e-61b03c31d7f6
+2026-11-30 16:42  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-owner-v1-6a699f63-d8dc-449e-844c-4ca0e1153cb3
+2026-11-30 16:27  372K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/1a33b1a4-2fbc-44a3-9955-2721cb3e75ef
+2026-11-30 16:16  356K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/e64398cc-b374-4ab0-84d4-d909f261d2af
+2026-11-30 16:16  404K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/99cc63f9-37cd-481e-876b-322f67381d28
+2026-11-30 15:39  68K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-v1-f0a3aba0-08c5-44f2-83fd-981ae77fe2eb
+2026-11-30 15:39  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-owner-v1-9a29e780-868e-42d0-afb8-1749bdc0bc55
+2026-11-30 15:01  956K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/bbdf844f-574c-4c79-9ce1-79f7498f3429
+2026-11-30 14:16  64K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-v1-17265831-3988-447f-982e-67b1204d9f0f
+2026-11-30 14:16  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-owner-v1-550a9c42-a47a-4515-bd1b-0ea0c2083025
+2026-11-30 14:04  400K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/33058da8-5e86-4948-9c88-611b83c02b76
+2026-11-30 13:53  276K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/3e24b5d0-47ac-43ad-8eba-ffbca1722baf
+2026-11-30 13:39  368K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/ca1146b7-a9cd-4f08-a80c-b16073854dd6
+2026-11-30 13:27  340K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/7443a131-563c-47f6-827f-c3d28c58c310
+2026-11-30 13:05  244K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/4bb80122-7937-451c-ac0b-fd987b469b3d
+2026-11-30 13:05  424K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/0dac4297-375b-4da2-b166-82706d5cfa6b
+2026-11-30 12:34  576K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/d2c5dd4b-0601-449a-9ba6-8d87a50ea7e3
+2026-11-30 12:15  68K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-v1-67db18ad-2414-4ae7-aafa-1d1e636264c0
+2026-11-30 12:15  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-owner-v1-c2b71427-bf51-48a6-add0-b8fd33e06657
+2026-11-30 12:14  604K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/76f6212d-d045-4fdd-b587-7c1318fc6076
+2026-11-30 12:01  504K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/9db19b31-1d4d-488e-b911-79726306a6d0
+2026-11-30 12:01  108K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/9878cb01-2572-4156-b284-c206af56618f
+2026-11-30 11:40  452K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/810fd578-97df-42c6-9146-0299a4a6e60d
+2026-11-30 11:35  212K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/cf7de692-1e79-4b4d-b5ce-6eecf17bbbdd
+2026-11-30 11:35  656K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/822a9f1f-18f5-4cd1-bbf4-d79e31ebf65f
+2026-11-30 11:32  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-b60122fe-2e9a-4cda-b619-93eae3174876
+2026-11-30 11:32  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-d58cc575-bf7b-4ed7-a7aa-191ea6b90ac9
+2026-11-30 11:21  80K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/5bb89895-32c3-416a-865c-c5b4f89d4406
+2026-11-30 11:21  204K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/7cdafb46-8d5c-4ca1-9ceb-c5bc0733e8a8
+2026-11-30 11:19  536K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/87b02d09-90f4-4e19-abe4-c5bab773419a
+2026-11-30 11:19  40K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-4fb810a7-a359-4020-ad04-1d613f04d184
+2026-11-30 11:19  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-25c1a153-6006-4c55-ae02-e6ad14c2b53b
+2026-11-30 11:14  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-7c43258b-aa36-4747-a699-7cef3e12187a
+2026-11-30 11:11  176K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/59964139-5ebf-4347-80ab-4d8e1be4ac7e
+2026-11-30 11:11  480K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/173fca52-4044-4c8d-955f-5aca1dda55bd
+2026-11-30 11:11  64K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-v1-7e81c199-30f7-4a38-a0ae-efdd82f48f8c
+2026-11-30 11:11  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-dd68f1c1-56ad-49e4-8d2a-83a973537187
+2026-11-30 11:11  240K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/93b09aec-b09f-498c-b11a-d37ee501abb5
+2026-11-30 11:09  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-85fae3bf-dd90-46ab-9b36-78599ef02532
+2026-11-30 11:09  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-554f25c5-0da4-4d04-9120-3b16fc6d36ea
+2026-11-30 11:08  72K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-v1-e093f731-5f48-4754-838b-aaae766ff856
+2026-11-30 11:08  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-owner-v1-3915881b-d78f-499b-9b52-c01e639a2bb0
+2026-11-30 11:06  120K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/b2a41a65-94ae-4f1f-81ab-365ee2664ccb
+2026-11-30 11:05  156K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/e0bf4c92-0178-49eb-ada3-c0c14207e3f0
+2026-11-30 11:05  192K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/49e60b20-6eb9-4284-be25-b9a0e3c8a384
+2026-11-30 11:00  56K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-v1-ba027096-c7d6-4d20-8718-ef0e9bbcdc53
+2026-11-30 11:00  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-be95800c-3896-453e-b621-7822ba43956f
+2026-11-30 10:59  256K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/d278bee0-a1a2-4fb0-8e21-b30535f2c404
+2026-11-30 10:59  72K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-v1-69433998-ca9a-4b2c-9405-20ddcc8b109c
+2026-11-30 10:59  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/mnemon-review-owner-v1-9a63c2cd-795d-4d92-b2f0-b2c2f573c04b
+2026-11-30 10:57  40K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-e23f2141-27a8-4f12-b4e4-4d3e7d466195
+2026-11-30 10:57  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-cd0edcc4-bad5-405e-9471-dcd16f5bf821
+2026-11-30 10:55  272K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/9f80e198-643f-4fca-a1ae-de1fa8a260b5
+2026-11-30 10:55  284K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/8c2105da-1d14-4155-9cb3-5d2e4c7a4784
+2026-11-30 10:54  192K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-781c43db-88b0-4955-9615-7ef39c4199ff--/6c0f7659-de4b-48d0-96d1-9f45c26d92e8
+2026-11-30 10:53  60K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-v1-6b86a0f1-8488-4d8a-94ef-0f8d26b754d9
+2026-11-30 10:53  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-fec841d9-abfb-4eb8-bdaf-36088e963ec7
+2026-11-30 10:53  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-automatization--/session-900f6193-f427-4f19-86b6-20cde40333e5
+2026-11-30 10:52  176K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-781c43db-88b0-4955-9615-7ef39c4199ff--/30ade439-47b3-4663-8427-46dec8c5fc1d
+2026-11-30 10:50  380K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/session-72297fde-3b41-467a-ab22-bf89307dfed4
+2026-11-30 10:50  544K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-c8bc965e-bc4d-4340-8b04-49bc51d71734
+2026-11-30 10:49  200K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/40563fb9-0640-417b-9ea2-f2d93e7cdd2e
+2026-11-30 10:49  196K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/ffe2d14b-3f96-42f4-9f3e-431f696f020d
+2026-11-30 10:47  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-xdray--/session-fe19ce8b-d84e-4ded-b2f7-00e486e1a3df
+2026-11-30 10:44  236K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/2022233e-0cb8-4303-9b7d-cb12fe9d2aec
+2026-11-30 10:38  148K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-12154968-6c26-46a1-82bb-11b5ba7f5dfd
+2026-11-30 10:37  56K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/session-58c31207-5c17-4a6f-9544-352ea112ba69
+2026-11-30 10:34  440K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/f07ca724-93e5-48d9-8bf5-7e3fa8573ec5
+2026-11-30 10:33  324K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/d6b84f5f-2755-4bb5-a414-3de97052cf78
+2026-11-30 10:33  860K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/c75aa7eb-2f50-43e5-a80f-bf8a53c32379
+2026-11-30 10:31  1.1M  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-control-b--/session-685ecfb0-9e29-4121-bbeb-f8fbcf8fe5de
+2026-11-30 10:29  64K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-skill-bot--/mnemon-review-v1-3321a895-04cf-4112-ba83-a40669dcc5f0
+2026-11-30 10:29  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-skill-bot--/mnemon-review-owner-v1-2bda8d87-d7a4-4066-a642-d8635eab1b0b
+2026-11-30 10:26  384K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-skill-bot--/848812f1-46a5-41fc-b8a8-eacb7573b8d8
+2026-11-30 10:24  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-bbfda569-3d3e-4763-92fa-9149cec85830
+2026-11-30 10:24  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-6bd4de25-c70b-4569-b0f6-f391b395d632
+2026-11-30 10:21  48K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-skill-bot--/mnemon-review-v1-d926c01f-c5f4-41c7-959d-a6878e053049
+2026-11-30 10:21  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-skill-bot--/mnemon-review-owner-v1-0cf2185b-e9d3-4948-ac52-24dbfdf521a2
+2026-11-30 10:20  272K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-skill-bot--/20e2d734-3f31-48f8-b120-a767ba6b2bf9
+2026-11-30 10:16  252K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-skill-bot--/session-e843b958-e03a-4120-a0f2-1ab37bd57881
+2026-11-30 10:14  184K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/69a5eff3-edf2-4029-8554-000a66a9a502
+2026-11-30 10:14  296K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/a6d2324a-1f64-49bc-b202-f8c9ef929441
+2026-11-30 10:14  264K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/2ecf764e-a627-462b-89ab-889f910d61b2
+2026-11-30 10:14  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-0635cfc0-d71c-4207-8951-b69bbc851f51
+2026-11-30 10:14  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-ea9f3797-b5da-426d-a43a-2cf171a5fdf3
+2026-11-30 10:12  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-95c8f037-af4a-4d60-a1cf-00645e987a88
+2026-11-30 10:12  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-aca4077e-0fcd-4ede-84e0-87a3afbe328d
+2026-11-30 10:08  260K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/463afe76-766c-43a9-82bf-cb3be8eaa213
+2026-11-30 10:07  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-02ad9322-2966-4ba8-8c4a-7957bd104635
+2026-11-30 10:07  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-be78db83-f80a-4cd7-bce8-7e0b3985f1ec
+2026-11-30 10:02  656K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/15c87620-3732-4430-a1b5-90775a99e4fa
+2026-11-30 09:57  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-8de55334-edf3-4215-8e97-ba2b0e37fcb6
+2026-11-30 09:57  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-4583dd1c-a1ad-458f-8fb4-61af14ab0a56
+2026-11-30 09:53  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/c0b26a08-854f-43d3-97fe-6402e889f136
+2026-11-30 09:53  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/94126f56-cb4d-4a32-ad32-5a55489e0eb9
+2026-11-30 09:53  48K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/24b2813c-6e5f-4d4c-98b3-7b1db24912c4
+2026-11-30 09:53  96K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/af33d659-56fd-40c5-bcaf-822d737784ec
+2026-11-30 09:49  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/185e6cd3-69b4-47f1-8aef-ac7383ed5b5e
+2026-11-30 01:31  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-85930dde-e59e-4606-b68e-b25b8173a30b
+2026-11-30 01:31  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-95bb30f5-58d8-4627-bddb-47d33f54efe7
+2026-11-30 01:27  224K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/7e60db79-effa-4a16-a3db-de818a8705cf
+2026-11-30 01:26  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-fb0ec29e-7950-4e3c-83d5-e81fef4a8ec7
+2026-11-30 01:26  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-c16778be-0832-4134-b8f9-8ea152350d53
+2026-11-30 01:25  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/9260d334-a65c-46a6-97cd-5c9ba3d0b49e
+2026-11-30 01:25  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/7c6879d6-81fa-47f1-8166-6420fc6a746c
+2026-11-30 01:25  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/018e57be-0105-40a7-a379-9d32a55e7b54
+2026-11-30 01:25  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/2f889dfb-81cc-4e05-bee9-f88d03c2d6db
+2026-11-30 01:25  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/268b85e6-66be-4248-8e4e-5558216cd435
+2026-11-30 01:20  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-7cc0a2ed-2763-45a3-b73b-6a94230d83fa
+2026-11-30 01:20  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-728d0835-11f1-4580-b8c2-b2b4eeec9423
+2026-11-30 01:15  140K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/3c366fd2-35ff-47c7-8cb0-17b55aad54c8
+2026-11-30 01:14  232K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-cff8f199-c6da-46b1-8442-a1575250a049--/1aa0c6cb-7399-4280-a08a-76b0df10f77b
+2026-11-30 01:13  180K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-cff8f199-c6da-46b1-8442-a1575250a049--/9a946f7d-f2ed-4477-a872-36d57a0e2f90
+2026-11-30 01:11  56K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-7d52a276-e883-4db4-82fc-4511a1a0222e--/ff46ad25-0483-4c0d-99fa-8b34c2f44221
+2026-11-30 01:11  64K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-7d52a276-e883-4db4-82fc-4511a1a0222e--/46dc0af1-edca-4ef8-8f82-9005a853ca13
+2026-11-30 01:10  48K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-v1-a8c973be-45f1-433c-b1b5-f1c2ee7155e1
+2026-11-30 01:10  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-b882b418-2501-4c8e-830c-a40a3db3f530
+2026-11-30 01:02  196K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/df413a94-fab4-4945-8931-b882f0aff195
+2026-11-30 01:00  120K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/290d349d-a91d-401b-b53d-94bc8439baa9
+2026-11-30 00:53  284K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/48a33286-e483-4969-967e-a751e6dd26e5
+2026-11-30 00:46  248K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/88548d42-58af-4faa-8fce-d18f97a9ed67
+2026-11-30 00:37  164K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-e88dd889-0bbb-4366-8345-29fb2aee822d
+2026-11-30 00:33  352K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/828f3611-3066-41a1-96fe-5f934484c183
+2026-11-30 00:32  64K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/24a9a458-a91a-4017-abb0-74226ba4f0dc
+2026-11-30 00:29  432K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/8c1ffc70-42cd-4806-8e08-2ccb661847fa
+2026-11-30 00:26  116K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/bc47a944-8358-4cca-9c61-492cd7b6bfa2
+2026-11-30 00:25  64K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/84aab902-a7a7-443e-b8e5-24396a29ec84
+2026-11-30 00:22  240K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/8e7cb8c7-53c4-4e60-9c54-3418b015b909
+2026-11-30 00:22  88K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/2f49e95e-5e5c-45b6-9f7d-6059eb4c94a9
+2026-11-30 00:20  264K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-51aab6c0-8b0a-45fa-b99d-bf53da7f148d--/b809e9de-7ee7-4101-b06f-35ef6496fe87
+2026-11-30 00:13  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-bcd3a89d-4b06-40c1-858c-86b64ae0054a
+2026-11-30 00:12  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-f6a891a4-d5c3-4027-b203-2794837d1ca8
+2026-11-30 00:12  184K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery-.dsh-workflow-artifacts-fc9de619-7aea-4cfe-9981-068fcf7bfe36--/861c5a78-9178-423a-b716-131adb64678c
+2026-11-30 00:05  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-af6734dc-41aa-4adf-9ba1-c7a4ce4fc0fd
+2026-11-30 00:01  96K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main-.dsh-workflow-artifacts-b5c9879b-8189-4ce1-9a43-e614932f67af--/a13fb384-8e73-40e5-b70f-82138498f686
+2026-11-30 00:01  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-87405c57-ce9a-4ef5-9b68-b943f073b925
+2026-11-30 00:00  96K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main-.dsh-workflow-artifacts-6ea8e5d2-a092-49e5-973b-ea50a0d0a9c4--/83be7019-775a-4fb0-8991-4e778a472b4b
+2026-11-30 00:00  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-004458bb-8af6-4295-be78-19b038fa999f
+2026-11-29 23:55  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-8b8b323e-8f28-4a95-a229-5b1e17c4485f
+2026-11-29 23:55  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-9c3b7c4d-3885-4b2c-b125-a5a44d2ba84b
+2026-11-29 23:51  380K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-97761d8d-d22c-4030-9a2a-a8936649c8fc
+2026-11-29 23:50  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-94af9b38-2e3c-48e0-b9d5-24c99df1a3a9
+2026-11-29 23:50  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-ffd410c0-405b-4dd8-abab-afb65ba92534
+2026-11-29 23:47  624K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/5ea7abb6-f6c3-4c54-9b06-65b2cf7fafcf
+2026-11-29 23:47  476K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/370a3f4b-daa1-402f-ae43-504e9aaa0aad
+2026-11-29 23:43  60K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-v1-74dc83b6-c310-4aaa-8691-d2a0fb961433
+2026-11-29 23:43  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-0cf98296-18e7-4a72-8dbd-192dfc078857
+2026-11-29 23:42  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-ce713fd9-795c-485b-864d-21189fd7dd28
+2026-11-29 23:42  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-4dbae820-edb3-4761-8d94-271c416c5868
+2026-11-29 23:40  448K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/c8a8acb2-bb30-41e4-9128-8d5237e9449f
+2026-11-29 23:38  152K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/91ceb900-6654-4462-9337-2252ae0ba13b
+2026-11-29 23:36  308K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/7aca93f8-724b-43e5-a346-ff131ce4d1d0
+2026-11-29 23:36  40K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-v1-523377ab-97d0-47df-b720-c3e8685861bc
+2026-11-29 23:36  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-1afa892c-6bad-4952-a99d-d2c1fdec2730
+2026-11-29 23:32  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-41b7c0b6-4289-4a68-8ca8-5b7f0f62e5a7
+2026-11-29 23:32  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-10078e28-f15a-4b40-ad29-dd18703ea41e
+2026-11-29 23:30  108K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/a09f2c2a-9bc4-4327-837c-fcf6dc7acfb7
+2026-11-29 23:28  228K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/d3e3c667-465d-457c-97f0-c734e2c7ff73
+2026-11-29 23:27  168K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/4027929d-9088-4ac2-9a3e-2510d7fe2ca4
+2026-11-29 23:24  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-b42d6b94-e6c9-4818-85b2-a08557d3c0ef
+2026-11-29 23:24  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-8666cad9-938b-4dc9-9da4-3afc44dd7abf
+2026-11-29 23:19  60K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-v1-7842f555-1bea-4e89-b1ad-8172d13c985b
+2026-11-29 23:19  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-366f16b5-8f1f-4806-94f7-214d9faeba13
+2026-11-29 23:18  72K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/41b53650-e0a2-4478-a7ba-897de780ed03
+2026-11-29 23:15  220K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-4aeb482d-f001-48ea-a6e8-637359b1e4ea
+2026-11-29 23:15  116K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/48f2432d-25aa-4c5e-adbe-1b596998e602
+2026-11-29 23:10  188K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/38924845-3acb-4154-ad00-4b66a3b2d78a
+2026-11-29 23:06  88K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/db9be5a8-87a3-43d3-ae24-ff221df4523b
+2026-11-29 23:06  92K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/d78e0e25-b849-43fb-b198-1c8be2038504
+2026-11-29 23:05  104K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/6eba4c1f-293f-4f37-bafe-90095a7b7b3b
+2026-11-29 23:05  400K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/5c42e592-5f84-4674-be02-fa4f14dc711e
+2026-11-29 23:04  80K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/f8f125f4-ba3d-4bd2-9529-6a7818e995e6
+2026-11-29 22:48  56K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-v1-5865a8dc-0be1-463c-ad82-702c9da90065
+2026-11-29 22:48  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/mnemon-review-owner-v1-f138b1da-54ba-43eb-a54a-b662cef02bb3
+2026-11-29 22:44  108K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/bf470877-1d25-4460-9ffc-4ca003d8db2f
+2026-11-29 22:34  548K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/411d074b-2a81-41c6-8acc-609e73ecc33a
+2026-11-29 22:23  156K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/6f661284-4862-4d78-9566-b0f96c96d408
+2026-11-29 22:22  48K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-f206f5a2-6669-4153-b75b-ac7b9d0a68c0
+2026-11-29 22:22  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-f8ecab6c-4b78-4799-9dea-08aad77486cf
+2026-11-29 22:15  200K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/219b57ca-f6a7-409c-b6b9-97d3a0bba9a9
+2026-11-29 22:07  72K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-2c74964c-6f04-40c8-b435-4c35368c0336
+2026-11-29 22:07  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-f22ce7c3-45e4-4865-bb4e-eaadfc901377
+2026-11-29 22:02  620K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/68194706-7d36-4254-beb9-343885e3bdaf
+2026-11-29 21:54  244K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/beb2602f-85cc-4fe5-95bf-fdbaa6f9ca33
+2026-11-29 21:54  752K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/2d24f161-42d5-4bfc-b99d-0e5f5f6bc4fc
+2026-11-29 21:32  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-147e0172-9d14-4040-9418-d3cee378adb5
+2026-11-29 21:32  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-c2da7007-83bd-422f-9b7f-f1f2380d7d9f
+2026-11-29 21:30  188K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/0c625962-9c15-4004-bc36-01fdd0ae5bd1
+2026-11-29 21:26  596K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/d0f8e486-8f2d-4392-a53e-eac36a9837d7
+2026-11-29 21:26  884K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/ef123f2f-42ad-4d04-9b19-65aefc96a8ae
+2026-11-29 21:25  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-c76276cd-8972-4c42-b42b-05d8dfcb3786
+2026-11-29 21:25  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-e6fe2d36-aa03-4fc7-8215-56367acd6637
+2026-11-29 21:22  164K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/5fff3d00-b1a6-4764-b7b0-4d9cb0ca33a7
+2026-11-29 21:20  256K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/30e3c352-b27b-4d48-8ac3-6b2f81fccd72
+2026-11-29 21:20  1.6M  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-44575fb7-5a96-4633-b392-1b2299fccc85
+2026-11-29 21:15  236K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/92ac66f0-565c-4403-a530-5ea37b5b4a2f
+2026-11-29 21:07  588K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/d4b15d54-3656-4df2-9d66-d526c4c861b0
+2026-11-29 21:06  440K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/63983bde-3fc8-4779-afa2-ef426bc42adc
+2026-11-29 21:06  372K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/22af8390-5f2f-45d1-900f-8d9f34b36b99
+2026-11-29 21:06  380K  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/5fb043ec-d54e-4070-bcd4-9ebfa9f61445
+2026-11-29 21:03  1.4M  /home/sfx/.dsh/sessions/--home-sfx-work-code-dsh-recovery--/session-53e07aa7-490d-4349-b912-c77e75d97f97
+2026-11-29 20:59  360K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/9e28e605-f61b-4773-b866-204f5838f3d5
+2026-11-29 20:55  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-dec6b3eb-6061-4528-b54e-2aba6e003f75
+2026-11-29 20:55  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-aac26cdd-f9e8-4cf0-923c-165ae3a11120
+2026-11-29 20:54  68K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-7ceab1f7-86f5-4e03-b290-af3e7a7992f6
+2026-11-29 20:54  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-be4d707d-6018-4e44-9036-e84546ef1d52
+2026-11-29 20:52  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-189e5946-b011-44fd-b042-978c0907ff7f
+2026-11-29 20:52  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-0cbfcb48-c976-43c5-8fe7-2eead0699330
+2026-11-29 20:50  120K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/83bde2f2-9046-42d3-98ed-16a7900fd86f
+2026-11-29 20:47  112K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/75924e7b-7e37-4130-abb9-8531ba42f0ec
+2026-11-29 20:46  40K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-6894bb89-84a1-4278-9258-addf98dbc393
+2026-11-29 20:46  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-cd392826-a626-46cd-832c-92738b0a04d0
+2026-11-29 20:43  168K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/c82f61f0-42d9-4145-a93b-0e892dcbcb5c
+2026-11-29 20:43  224K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-e604f909-97bf-4b19-85c3-24ae9f1e7d0a
+2026-11-29 20:41  524K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/1588088e-cafe-4c0f-9a1d-77b2176ef7ab
+2026-11-29 20:41  272K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/6469e947-eb13-4b1e-b61f-9c58dfc29f0d
+2026-11-29 20:36  72K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-a1a8570a-756c-435b-963e-82a5d8c08594
+2026-11-29 20:36  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-7064f8da-580f-4a43-b924-2fd0539d0ae2
+2026-11-29 20:27  348K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/40bb99fb-8c6a-4f2c-b973-601396cecf62
+2026-11-29 20:27  148K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/3f388b0f-2fc4-4d0b-bc5b-5aa5f89203a0
+2026-11-29 20:12  44K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-1c014ef2-5dfe-4bc1-96d9-b623487068d1
+2026-11-29 20:12  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-79054007-90ca-43bc-8523-ee82c1b4902a
+2026-11-29 20:11  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-7b1ccd5d-1bd0-4bb5-a027-148bf16d0886
+2026-11-29 20:11  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-a6d93275-bc65-4191-9134-a9b41a97dcf6
+2026-11-29 20:08  236K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/7c884124-8bd5-4c9d-a031-1a22670ef87d
+2026-11-29 20:07  432K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-29f38ae3-62bf-4b5a-b202-67eb954be150
+2026-11-29 19:58  356K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/54b7310c-cb22-4a9b-aaf6-965e53233003
+2026-11-29 19:56  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-344c5c79-a850-415a-a899-ab2c3b62b114
+2026-11-29 19:56  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-04ecbf12-db8c-41b3-8e3f-42eaffc0531d
+2026-11-29 19:52  168K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/798ed2e3-4376-4491-9d44-c9f9eb427eab
+2026-11-29 19:49  132K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/7aaebde7-0ff4-4bd2-a599-943ce222ef34
+2026-11-29 19:49  184K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/413a87c9-9c67-4f7f-aa78-53215e2d03b4
+2026-11-29 19:44  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-acdd37c0-2089-40e6-89c2-51b83d1c5e2e
+2026-11-29 19:44  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-9ada9f4b-529a-4eda-805a-b485d7cea5b3
+2026-11-29 19:28  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-85bf2102-72a3-4cab-9de2-2b65b68e5116
+2026-11-29 19:28  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-1949dd63-80c7-4750-a950-12607f62fd37
+2026-11-29 19:26  524K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-00926482-6f4f-406a-83ec-c22099d9cc3f
+2026-11-29 19:25  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-5575f92f-b3f9-4dd5-94aa-89b63f41be36
+2026-11-29 19:24  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-f94bee72-b1ae-4f9a-8c32-3b1c284d1022
+2026-11-29 19:22  72K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-40ddc804-0686-4ffe-b918-43553e7f2008
+2026-11-29 19:22  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-646a578e-9517-4898-baed-5ff63028e025
+2026-11-29 19:19  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/9afb0821-9028-40db-b8e3-6538fbbb4bee
+2026-11-29 19:19  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/60ebbadb-42b8-4ddd-9fb0-bb43b395a362
+2026-11-29 19:14  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-9f2c8716-4f11-47ca-8a02-a9951ef947ab
+2026-11-29 19:14  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-f966986f-7ff9-4b23-8e79-5291855bb265
+2026-11-29 19:13  72K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/7e1d448c-97c5-4e4b-a366-90adcc005c71
+2026-11-29 19:13  80K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/5a9d4759-782e-4262-b01d-953dbfe014f6
+2026-11-29 19:09  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-d002ca34-777b-41d5-93e4-cd8f90f7bbde
+2026-11-29 19:09  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-d9bb6295-d14d-4fff-8146-860681f33c0e
+2026-11-29 18:24  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-d7db8d5d-fc1a-43a1-be50-5ee73e2806cc
+2026-11-29 18:24  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-daf43af6-7738-4a51-8d19-04d211778e3c
+2026-11-29 18:17  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-d4d98d18-d717-4c25-b622-c662aa219b20
+2026-11-29 18:17  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-05139cdf-7bdf-43cc-919c-df255b71992d
+2026-11-29 18:09  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-7139cf1a-6855-4254-9238-24a9523de710
+2026-11-29 18:09  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-f73afe2a-48c7-4a5f-abef-6a6c819efc8e
+2026-11-29 18:09  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-6fa41a42-6da2-437c-84f5-94be30877f4a
+2026-11-29 18:09  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-1efe141c-fc59-4213-b667-1310de145c9a
+2026-11-29 18:04  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-5b126ddf-0d0f-4d3e-8c6c-40859ab6779a
+2026-11-29 18:04  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-39da6f65-ed4b-4fec-8b6e-791c565c2075
+2026-11-29 18:04  496K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-4d5c635f-661a-4caf-8481-81d51a32de55
+2026-11-29 18:01  564K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-b73f05e3-b205-452b-9bb4-ae916d53b27b
+2026-11-29 17:59  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-6086fb65-5a48-4087-ac3c-4ec3368dcbc2
+2026-11-29 17:59  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-730757a1-eab0-49ef-ba2e-50a4c71a41b4
+2026-11-29 17:48  308K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-c2cc2588-68d5-4d6c-b392-7d6d2c7ace3c
+2026-11-29 17:48  988K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-b7bd7806-c234-44db-98f6-8fc45707f652
+2026-11-29 17:45  28K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-9a4c0234-982c-4856-b5fd-8a8adaf99afb
+2026-11-29 17:45  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-274d692c-5cc1-4d43-a51f-c79e77bbd79f
+2026-11-29 17:42  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-c1c84aa8-0d53-42e6-a61d-98d20fa83620
+2026-11-29 17:42  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-10bbb031-2a92-416d-abab-101be22dbae5
+2026-11-29 17:33  256K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-62966bcc-098e-46a0-bac0-3ce095da6940
+2026-11-29 17:11  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-280590cd-56fe-4dd5-b0c1-b775ef0e3837
+2026-11-29 16:53  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-02e46c59-6919-4454-8468-494007c070ad
+2026-11-29 16:53  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-4a995581-bac7-495e-b0af-4a152852c74c
+2026-11-29 16:25  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-5f727ff1-b057-4d6b-bbf3-860baf1c67b4
+2026-11-29 16:19  32K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-b301dac4-0bcf-48b9-9559-2250fffcc13b
+2026-11-29 16:19  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-9ac71f40-5c8d-4a04-a87d-89685874acbe
+2026-11-29 16:06  1.1M  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-754dbb37-80f7-440a-806b-03ea26f23516
+2026-11-27 16:33  68K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-64e0990f-ddce-4bef-8df6-4cf11bfde7d7
+2026-11-27 16:33  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-3df61448-2ee6-4e09-8a92-74b89310ad32
+2026-11-27 16:27  256K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/d66593c5-4085-4fb3-afc6-752d371c5d8f
+2026-11-27 16:27  212K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/a45600c5-fa53-413a-be32-f996c139b967
+2026-11-27 16:27  240K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/70f4c644-49e7-4a60-bea2-7d728e3d8a34
+2026-11-27 16:27  220K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/1c14eaf1-8c71-485e-9c63-e9b1594c8dc3
+2026-11-27 16:24  48K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-4527d6b2-1d8a-4012-b6d2-54382e4e88c7
+2026-11-27 16:24  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-e174fc0d-186f-4f7b-abc0-188a557335b5
+2026-11-27 16:19  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-802f44d8-f23e-4592-905c-73629f2d3bd1
+2026-11-27 16:19  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-49138d48-ff6e-4430-9655-898ddf72cd2d
+2026-11-27 16:14  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-1d5056c5-a6cd-4a8b-b909-b0479e7487c5
+2026-11-27 16:14  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-e404265d-2cf3-4834-aaa9-e0c5b03976fc
+2026-11-27 16:09  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-fc22f3c8-8856-4461-b86f-d7e60fb172bd
+2026-11-27 16:09  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-6a124a53-d13c-4236-ad0f-a7891d6a3c31
+2026-11-27 15:55  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-99963e19-56ba-4c94-94b9-74bc8b2508d3
+2026-11-27 15:55  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-f6d7509e-8dad-4173-86f5-7c48fb851dec
+2026-11-27 15:40  44K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-f384c65d-6f66-47cc-a434-3ccc5604120f
+2026-11-27 15:40  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-4637f0a7-df53-4838-ba6d-d22105a8eba3
+2026-11-27 13:14  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-1598eaa8-fc48-4b3c-9f48-9a506a64b270
+2026-11-27 13:14  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-0a98deaa-7fe9-43c6-a95f-9c6f60eceeb9
+2026-11-27 12:55  48K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-b5ca4c3f-932c-4cfe-bf39-d3fc0e748991
+2026-11-27 12:55  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-098e6b3c-86fd-467f-833f-31a8b65e7cd7
+2026-11-27 12:50  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-f631d9ec-cc8c-42c9-8d3f-b99e9b48aa4d
+2026-11-27 12:50  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-db4ad106-b979-457e-8854-5af9a1cf0c22
+2026-11-27 12:33  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-4c3f3ca3-f7fe-49e2-9891-3739ad4d1785
+2026-11-27 12:33  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-6aa66ff9-e180-4f20-abc0-f75325795a42
+2026-11-27 12:17  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-903a51e0-78df-46cb-aea5-e103cfdaff48
+2026-11-27 12:17  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-5c284364-9b6a-4c3b-a9ca-4fea78873496
+2026-11-27 11:58  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-94af1e1e-8d0f-4686-a90c-8a72981f50a6
+2026-11-27 11:58  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-f5194d6a-a255-48c9-95f6-cbd2808d5322
+2026-11-27 11:48  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-498c293a-fcad-4f58-849f-921292fb970a
+2026-11-27 11:48  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-71403202-a19a-43e9-8bfa-c98aac064356
+2026-11-27 11:42  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-65b36093-a682-403d-9ac7-ada3a4e85eaf
+2026-11-27 11:42  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-d0543130-ac89-4cae-b4f4-f96cf6ec0933
+2026-11-27 11:35  68K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-5e0fb7ae-93fe-4649-b85d-9d5d7e427033
+2026-11-27 11:35  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-550e7871-73fb-44a7-a08d-d3083559f6a2
+2026-11-27 11:29  72K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-32c16004-2c4c-41c3-8ba7-762667a7bb8c
+2026-11-27 11:29  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-992f445d-8fbc-4d89-b4dd-8daca845853b
+2026-11-27 11:19  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-9af33ce3-9758-4033-8f43-110e50024a0a
+2026-11-27 11:19  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-ab1df581-601a-4199-a414-3e78f1f8ec3b
+2026-11-27 11:14  40K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-d04125ff-b208-429e-a15b-11ce968753a7
+2026-11-27 11:14  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-636d26d1-46a8-48e3-ab64-62d54970235a
+2026-11-27 11:03  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-82f477aa-349b-4002-8315-2e9fca4e1b7a
+2026-11-27 11:03  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-1e4c9c90-004b-4b19-84ce-6152179cc854
+2026-11-27 10:54  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-7de607b4-3c09-425e-8e34-d2d52d90bded
+2026-11-27 10:54  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-9525685c-d5f4-4035-af10-c2382e14d81f
+2026-11-27 10:49  3.4M  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-e4e6dd81-8187-4334-a758-42e78bd2366f
+2026-11-27 10:37  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-7d156c68-6560-427d-abff-0c9fe97f681b
+2026-11-27 10:37  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-cba6bc1d-495e-4fc0-8ae0-762304e172cc
+2026-11-27 10:00  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-7dc6a647-906d-40f5-8282-d9c022342404
+2026-11-27 10:00  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-b4680b90-3fcd-4c65-a016-de5e7c6b65bf
+2026-11-27 09:55  48K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-4de0b65c-1366-4035-9999-4427c994ccf1
+2026-11-27 09:55  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-db16fca9-5ba0-4c9f-8683-52872b143770
+2026-11-27 09:35  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-f26095df-af08-4192-9453-d3c587908547
+2026-11-27 09:35  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-07655877-6f13-43cd-aa19-d27ab5921824
+2026-11-27 00:07  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-41304967-e6af-4c3e-a7be-3ddedd295187
+2026-11-27 00:07  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-6c316e16-970d-45c0-85aa-881bb67acb4c
+2026-11-26 23:48  40K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-71b658bc-32ac-43b6-a74e-6091f9e55d27
+2026-11-26 23:48  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-673ca5c4-8d2f-42da-8f4b-b89738ac1040
+2026-11-26 23:39  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-43a7494f-1481-46c0-83c3-e798cf7e7714
+2026-11-26 23:39  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-5fdbd5b3-884f-4f4f-99d2-4765047e8ee8
+2026-11-26 23:29  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-34a1b307-11ad-491b-acd9-46afe93ea508
+2026-11-26 23:29  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-f9b0050d-f3b8-4953-b38f-ddfa2e003f2b
+2026-11-26 23:23  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-11beee73-b1d3-49fc-8293-be352f88fe78
+2026-11-26 23:23  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-232be5d4-5ebf-4faf-a4bd-109c82baff00
+2026-11-26 23:17  64K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-e6b01941-2813-4164-9487-faf90094ee95
+2026-11-26 23:17  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-50c5b535-a89d-4789-857a-1f02dd20cbab
+2026-11-26 23:12  52K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-ef654d61-76ac-4700-90f6-1199c3133024
+2026-11-26 23:12  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-2d18f64f-a134-4bad-8698-d60332bebe9f
+2026-11-26 22:33  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-a7fbfa50-b190-4ec0-aa82-92c78dc561cf
+2026-11-26 22:33  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-6b0bd6a2-465f-4e46-bd89-379d0f1aeb37
+2026-11-26 22:27  60K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-689bc42f-a59b-479b-a068-733051a382b0
+2026-11-26 22:27  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-d7adec5d-328c-4981-b715-690578997763
+2026-11-26 22:18  56K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-v1-ccc83d85-1be4-473e-8103-6e816f6cdbdf
+2026-11-26 22:18  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/mnemon-review-owner-v1-b9edd3b1-b4f7-4be8-b657-bc58f3e1cf63
+2026-11-26 21:55  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-sharmax-quad-quiz--/session-7413ce83-c2c9-4189-ac78-efa8efcd1430
+2026-11-26 21:54  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-sharmax--/session-dfdd621e-2439-480d-836c-a4209f25aa11
+2026-11-26 21:54  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-code-sharmax-quiz-kz--/session-5d4d568a-15e2-41b5-95ee-5afcf44f531f
+2026-11-26 21:17  132K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-79bfbde8-16f1-4f02-9962-d1b4599386f0
+2026-11-26 21:15  2.2M  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-7e1aae07-e2a9-415a-ad7c-3c4aa3f18568
+2026-11-26 20:42  972K  /home/sfx/.dsh/sessions/--home-sfx-work-deepseek-main--/session-973ea924-6251-4da4-b844-befc94332616
+2026-11-26 20:41  8.0K  /home/sfx/.dsh/sessions/--home-sfx-work-main--/session-985010da-c760-40e9-8f21-c0f4843186ad
+2026-11-26 20:38  376K  /home/sfx/.dsh/sessions/--home-sfx-work-main--/session-29895941-5dac-4e4b-b7bd-5d957123d845
