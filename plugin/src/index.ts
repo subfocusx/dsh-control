@@ -117,7 +117,13 @@ export function apply(ctx: Context, raw?: Partial<Config>): void {
     : `tool-visibility: mounted with ${count} polic${count === 1 ? 'y' : 'ies'} (${presets.join(', ')})`)
 
   const service = createToolVisibility({
-    tools: ctx.tools as unknown as ToolRegistryLike,
+    registryOf(agent: object): ToolRegistryLike {
+      // `restrict()` takes its scope from the context the service was reached
+      // through, so this must be the agent's own context, never the host one.
+      const scoped = (agent as { ctx?: { tools?: ToolRegistryLike } }).ctx?.tools
+      if (scoped === undefined) throw new Error('agent has no scoped tool registry (agent.ctx.tools)')
+      return scoped
+    },
     logger: ctx.logger,
     policies: valid,
     onUnknown: config.onUnknown,

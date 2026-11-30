@@ -75,7 +75,12 @@ import { matchesAny } from './glob.js'
 
 /** Dependencies of {@link createToolVisibility}. */
                                       
-                         
+     
+                                                                                
+                                                                                
+                                                             
+     
+                                             
                     
                                   
                       
@@ -252,15 +257,15 @@ export function expandPolicy(policy        , names                   )          
  * @returns the event handlers.
  */
 export function createToolVisibility(transport                     )                 {
-  const { tools, logger, policies, onUnknown, presetIdOf } = transport
+  const { registryOf, logger, policies, onUnknown, presetIdOf } = transport
   const tracked = new Map                 ()
   let reconciling = false
   let closed = false
 
   const debug = (message        )       => { logger.debug?.(message) }
 
-  function namesOf(scope          )           {
-    return tools.definitions(scope).map(definition => definition.name)
+  function namesOf(registry                  , scope          )           {
+    return registry.definitions(scope).map(definition => definition.name)
   }
 
   function reportUnmatched(presetId        , expansion           )       {
@@ -271,8 +276,8 @@ export function createToolVisibility(transport                     )            
     // 'ignore' stays silent by design.
   }
 
-  function restrictInto(record         , filter            )       {
-    record.disposers.push(tools.restrict(filter))
+  function restrictInto(registry                  , record         , filter            )       {
+    record.disposers.push(registry.restrict(filter))
   }
 
   /** Apply one agent's policy; throws only into {@link onAgentCreated}. */
@@ -286,7 +291,8 @@ export function createToolVisibility(transport                     )            
     const policy = policies[presetId]
     if (policy === undefined) return
 
-    const allNames = namesOf(agent)
+    const registry = registryOf(agent)
+    const allNames = namesOf(registry, agent)
     const expansion = expandPolicy(policy, allNames)
     reportUnmatched(presetId, expansion)
     const record          = { presetId, policy, known: new Set(allNames), disposers: [] }
@@ -299,12 +305,12 @@ export function createToolVisibility(transport                     )            
     }
 
     try {
-      restrictInto(record, expansion.filter)
+      restrictInto(registry, record, expansion.filter)
     } catch (error         ) {
       logger.warn(`${LOG_PREFIX}: preset "${presetId}": restrict() rejected the visible set (${describe(error)}); retrying with names that are also global`)
       let globalNames             
       try {
-        globalNames = new Set(namesOf())
+        globalNames = new Set(namesOf(registry))
       } catch (second         ) {
         logger.error(`${LOG_PREFIX}: preset "${presetId}": cannot read global definitions; policy not applied: ${describe(second)}`)
         return
@@ -315,7 +321,7 @@ export function createToolVisibility(transport                     )            
         return
       }
       try {
-        restrictInto(record, narrowed.filter)
+        restrictInto(registry, record, narrowed.filter)
         logger.info(`${LOG_PREFIX}: preset "${presetId}": degraded to global-name restriction (deny ${narrowed.deny.length}, allow ${narrowed.allow.length})`)
       } catch (third         ) {
         logger.error(`${LOG_PREFIX}: preset "${presetId}": restrict() failed again after degradation; policy not applied: ${describe(third)}`)
@@ -327,7 +333,8 @@ export function createToolVisibility(transport                     )            
 
   /** Deny tool names that appeared after the agent's restriction was applied. */
   function appendLateDeny(agent        , record         )       {
-    const current = namesOf(agent)
+    const registry = registryOf(agent)
+    const current = namesOf(registry, agent)
     const fresh = current.filter(name => !record.known.has(name))
     if (fresh.length === 0) return
     for (const name of fresh) record.known.add(name)
@@ -338,18 +345,18 @@ export function createToolVisibility(transport                     )            
     if (denied.length === 0) return
 
     try {
-      restrictInto(record, { deny: denied })
+      restrictInto(registry, record, { deny: denied })
       logger.info(`${LOG_PREFIX}: preset "${record.presetId}": late deny appended for ${denied.length} new tool(s): ${denied.join(', ')}`)
     } catch (error         ) {
       logger.warn(`${LOG_PREFIX}: preset "${record.presetId}": late deny for ${denied.join(', ')} failed (${describe(error)}); retrying with global names`)
-      const globalNames = new Set(namesOf())
+      const globalNames = new Set(namesOf(registry))
       const narrowed = denied.filter(name => globalNames.has(name))
       if (narrowed.length === 0) {
         logger.error(`${LOG_PREFIX}: preset "${record.presetId}": no late name is a known global tool; still masked`)
         return
       }
       try {
-        restrictInto(record, { deny: narrowed })
+        restrictInto(registry, record, { deny: narrowed })
         logger.info(`${LOG_PREFIX}: preset "${record.presetId}": late deny degraded to ${narrowed.length} global name(s)`)
       } catch (second         ) {
         logger.error(`${LOG_PREFIX}: preset "${record.presetId}": late deny failed again; ${narrowed.join(', ')} stay visible: ${describe(second)}`)

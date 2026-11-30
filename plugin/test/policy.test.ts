@@ -78,7 +78,7 @@ test('allow and deny in one policy are passed together; deny wins in the registr
   })
   const logger = recordingLogger()
   const visibility = createToolVisibility({
-    tools: registry.tools,
+    registryOf: () => registry.tools,
     logger: logger.log,
     policies: { researcher: policy },
     onUnknown: 'match',
@@ -96,7 +96,7 @@ test('unmatched patterns are reported, and onUnknown=error logs them', () => {
   const logger = recordingLogger()
   const registry = registryDouble({ global: ['mcp__a__x'] })
   const visibility = createToolVisibility({
-    tools: registry.tools,
+    registryOf: () => registry.tools,
     logger: logger.log,
     policies: { tester: policy },
     onUnknown: 'error',
@@ -144,7 +144,7 @@ test('restrict failure falls back to names that are also global, and logs the de
   })
   const logger = recordingLogger()
   const visibility = createToolVisibility({
-    tools: registry.tools,
+    registryOf: () => registry.tools,
     logger: logger.log,
     policies: { coder: { deny: ['mcp__*', 'own-*'] } },
     onUnknown: 'match',
@@ -169,7 +169,7 @@ test('late tool names matching deny are appended once (reentrant change events)'
   })
   const logger = recordingLogger()
   const visibility = createToolVisibility({
-    tools: registry.tools,
+    registryOf: () => registry.tools,
     logger: logger.log,
     policies: { tester: { deny: ['mcp__*'] } },
     onUnknown: 'match',
@@ -203,7 +203,7 @@ test('a throwing listener never leaks an exception', () => {
     restrict() { return () => {} },
   }
   const visibility = createToolVisibility({
-    tools,
+    registryOf: () => tools,
     logger: logger.log,
     policies: { chief: { deny: ['mcp__*'] } },
     onUnknown: 'match',
@@ -219,7 +219,7 @@ test('an agent without a preset or without a policy is untouched', () => {
   const registry = registryDouble({ global: ['tool-fs'] })
   const logger = recordingLogger()
   const visibility = createToolVisibility({
-    tools: registry.tools,
+    registryOf: () => registry.tools,
     logger: logger.log,
     policies: { researcher: { deny: ['mcp__*'] } },
     onUnknown: 'match',

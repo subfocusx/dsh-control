@@ -45,7 +45,9 @@ test('apply wires both events and lifts restrictions on unload', () => {
   assert.ok(host.handlers.has('agent/created'))
   assert.ok(host.handlers.has('tools/change'))
 
-  host.handlers.get('agent/created')?.({ agent: { session: { header: { agentPreset: 'researcher' } } } })
+  host.handlers.get('agent/created')?.({
+    agent: { ctx: host.ctx, session: { header: { agentPreset: 'researcher' } } },
+  })
   assert.deepEqual(host.calls, [{ deny: ['mcp__a__x'] }])
 
   assert.equal(host.cleanups.length, 1)
@@ -61,6 +63,28 @@ test('an invalid policy is logged and skipped while valid ones still apply', () 
   })
   assert.ok(host.lines.some(line => line.startsWith('error ') && line.includes('policy "empty" ignored')))
 
-  host.handlers.get('agent/created')?.({ agent: { session: { header: { agentPreset: 'researcher' } } } })
+  host.handlers.get('agent/created')?.({
+    agent: { ctx: host.ctx, session: { header: { agentPreset: 'researcher' } } },
+  })
   assert.deepEqual(host.calls, [{ deny: ['mcp__a__x'] }])
+})
+
+test('restrict is called through the agent context, not the host context', () => {
+  const host = hostDouble()
+  const agentCalls: ToolFilter[] = []
+  const agentCtx = {
+    tools: {
+      definitions() { return ['mcp__a__x', 'tool-fs'].map(name => ({ name })) },
+      restrict(filter: ToolFilter) {
+        agentCalls.push(filter)
+        return () => {}
+      },
+    },
+  }
+  apply(host.ctx as never, { policies: { researcher: { deny: ['mcp__*'] } }, onUnknown: 'match' })
+  host.handlers.get('agent/created')?.({
+    agent: { ctx: agentCtx, session: { header: { agentPreset: 'researcher' } } },
+  })
+  assert.deepEqual(agentCalls, [{ deny: ['mcp__a__x'] }])
+  assert.deepEqual(host.calls, [], 'the host-scoped registry must not be touched')
 })
