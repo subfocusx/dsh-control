@@ -18,6 +18,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { runCheck } from './commands/check.ts';
+import { runMaskSkills } from './commands/mask.ts';
 import { runApply, runDiff, runPlan, runRollback } from './commands/write.ts';
 import { DEFAULT_PROFILE } from './lib/paths.ts';
 import type { Format } from './lib/report.ts';
@@ -26,7 +27,7 @@ export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
 export const EXIT_USAGE = 2;
 
-export const COMMANDS = ['check', 'plan', 'apply', 'diff', 'rollback'] as const;
+export const COMMANDS = ['check', 'plan', 'apply', 'diff', 'rollback', 'mask'] as const;
 export type Command = (typeof COMMANDS)[number];
 
 const USAGE = `dsh-control — управление возможностями агентских пресетов DSH
@@ -40,6 +41,8 @@ const USAGE = `dsh-control — управление возможностями �
   apply      план + гейт валидации + атомарная запись с бэкапом
   diff       сравнить текущий патч с последним бэкапом
   rollback   восстановить бэкап побайтово (--last или --to <file>)
+  mask skills  маски скиллов пресета данными: заглушки SKILL.md + каталог первым
+             в customSkillDirs (plan по умолчанию, запись только с --apply)
 
 Опции:
   --profile <name>     имя профиля DSH (по умолчанию: ${DEFAULT_PROFILE})
@@ -48,6 +51,11 @@ const USAGE = `dsh-control — управление возможностями �
   --i-know             разрешить запись в живой профиль (по умолчанию отказ)
   --last               для rollback: последний бэкап; для diff: последний бэкап
   --to <file>          для rollback: конкретный файл бэкапа
+  --preset <id>        для mask skills: пресет, для которого строится маска
+  --allow <a,b,c>      для mask skills: разрешённые имена скиллов (остальные скрываются)
+  --allow-none         для mask skills: скрыть всё (пустой allow) — требуется явно
+  --apply              для mask skills: записать заглушки и правку customSkillDirs
+  --dry-run            для mask skills: только план (по умолчанию и так план)
   --format <fmt>       table | json (по умолчанию: table)
   -h, --help           эта справка
   -v, --version        версия
@@ -62,8 +70,12 @@ const USAGE = `dsh-control — управление возможностями �
 
 Запись по умолчанию разрешена только в копию профиля.`;
 
+export type MaskSubcommand = 'skills';
+
 export type CliOptions = {
   command: Command | null;
+  /** `mask` subcommand; null for every other command. */
+  subcommand: MaskSubcommand | null;
   profile: string;
   format: Format;
   intent: string | null;
@@ -71,6 +83,16 @@ export type CliOptions = {
   iKnow: boolean;
   last: boolean;
   to: string | null;
+  /** `mask skills`: preset id. */
+  preset: string | null;
+  /** `mask skills`: raw `--allow` value. */
+  allow: string | null;
+  /** `mask skills`: explicit "hide everything". */
+  allowNone: boolean;
+  /** `mask skills`: write instead of plan. */
+  apply: boolean;
+  /** `mask skills`: `--dry-run` was passed explicitly. */
+  dryRun: boolean;
   help: boolean;
   version: boolean;
   error: string | null;
@@ -88,6 +110,7 @@ function isCommand(value: string): value is Command {
 export function parseArgs(argv: string[]): CliOptions {
   const options: CliOptions = {
     command: null,
+    subcommand: null,
     profile: DEFAULT_PROFILE,
     format: 'table',
     intent: null,
@@ -95,6 +118,11 @@ export function parseArgs(argv: string[]): CliOptions {
     iKnow: false,
     last: false,
     to: null,
+    preset: null,
+    allow: null,
+    allowNone: false,
+    apply: false,
+    dryRun: false,
     help: false,
     version: false,
     error: null,
@@ -121,10 +149,25 @@ export function parseArgs(argv: string[]): CliOptions {
       options.last = true;
       continue;
     }
-    const valued: [string, 'intent' | 'targetCopy' | 'to'][] = [
+    if (arg === '--allow-none') {
+      options.allowNone = true;
+      continue;
+    }
+    if (arg === '--apply') {
+      options.apply = true;
+      continue;
+    }
+    if (arg === '--dry-run') {
+      options.apply = false;
+      options.dryRun = true;
+      continue;
+    }
+    const valued: [string, 'intent' | 'targetCopy' | 'to' | 'preset' | 'allow'][] = [
       ['--intent', 'intent'],
       ['--target-copy', 'targetCopy'],
       ['--to', 'to'],
+      ['--preset', 'preset'],
+      ['--allow', 'allow'],
     ];
     const matched = valued.find(([flag]) => arg === flag || arg.startsWith(`${flag}=`));
     if (matched !== undefined) {
@@ -166,6 +209,28 @@ export function parseArgs(argv: string[]): CliOptions {
     positionals.push(arg);
   }
 
+  if (options.apply && options.dryRun) {
+    options.error = 'выберите одно: --apply или --dry-run';
+    return options;
+  }
+  if (positionals.length > 0 && positionals[0] === 'mask') {
+    options.command = 'mask';
+    const sub = positionals[1];
+    if (sub === undefined) {
+      options.error = 'команда mask требует подкоманду: mask skills';
+      return options;
+    }
+    if (sub !== 'skills') {
+      options.error = `неизвестная подкоманда mask: "${sub}" (ожидается skills)`;
+      return options;
+    }
+    options.subcommand = 'skills';
+    if (positionals.length > 2) {
+      options.error = `лишний аргумент: "${positionals[2]}"`;
+      return options;
+    }
+    return options;
+  }
   if (positionals.length > 1) {
     options.error = `лишний аргумент: "${positionals[1]}"`;
     return options;
@@ -236,6 +301,18 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
       return runDiff(writeOptions);
     case 'rollback':
       return runRollback(writeOptions);
+    case 'mask':
+      return runMaskSkills({
+        profile: options.profile,
+        preset: options.preset,
+        allow: options.allow,
+        allowNone: options.allowNone,
+        targetCopy: options.targetCopy,
+        iKnow: options.iKnow,
+        apply: options.apply,
+        format: options.format,
+        env,
+      });
   }
 }
 

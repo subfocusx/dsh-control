@@ -1,0 +1,45 @@
+# СИНТЕТИЧЕСКАЯ фикстура профильного патча для тестов масок скиллов.
+# {{POOL_DIR}} тест заменяет на абсолютный путь каталога-пула из
+# test/fixtures/skill-pools/vendor. Секретов и живых путей здесь нет.
+- id: agent-default-model
+  config:
+    provider: synthetic-provider
+    model: synthetic-model
+
+# vendor: строка skill-filesystem есть, пул задан вручную.
+- insert:
+    - id: preset-vendor
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: vendor
+        name: Vendor
+        description: Фикстура с объявленной строкой skill-filesystem.
+        order: 10
+        plugins:
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              customSkillDirs:
+                # Пул фикстуры: подставляется тестом.
+                - "{{POOL_DIR}}"
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              write: false
+              edit: false
+
+# bare: строки skill-filesystem нет — маска обязана её создать.
+    - id: preset-bare
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: bare
+        name: Bare
+        description: Фикстура без строки skill-filesystem.
+        order: 20
+        plugins:
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'

@@ -194,7 +194,8 @@ export function detectOfficeProvider(
   return { rowId, skills: [...OFFICE_SKILL_FALLBACK], origin: 'known-set' };
 }
 
-function resolveOfficeAssets(env: Env, profile?: string, enginePath: string | null = null): string | null {
+/** Absolute `assets/` directory of the office provider package, or null. */
+export function resolveOfficeAssets(env: Env, profile?: string, enginePath: string | null = null): string | null {
   const searchRoots: string[] = [];
   if (profile !== undefined) searchRoots.push(resolveProfileDir(profile, env));
   searchRoots.push(resolveDshHome(env), homeDir(env));
