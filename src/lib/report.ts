@@ -85,6 +85,65 @@ export type ToolsReport = {
   count: null;
 };
 
+/** One `tool-visibility` policy, as the configuration states it. */
+export type McpPolicy = {
+  /** The policy denies the whole MCP surface (`$mcp` alias present in `deny`). */
+  denyAllMcp: boolean;
+  /** `deny` entries verbatim, in declaration order. */
+  raw: string[];
+};
+
+/** Every MCP server the tree declares, split by its own `enabled` flag. */
+export type McpServers = {
+  enabled: string[];
+  disabled: string[];
+};
+
+/**
+ * MCP facts of one preset: the preset's own policy plus the global server list.
+ *
+ * Facts only — "is MCP hidden for this preset" is a presentation decision, so
+ * this block carries no verdict and no combined boolean.
+ */
+export type McpReport = {
+  policy: McpPolicy;
+  servers: McpServers;
+};
+
+/** Where a measured number came from. */
+export type LedgerSource = {
+  kind: string;
+  method: string | null;
+  host: string | null;
+};
+
+/** One preset record of the measured ledger, as read from disk. */
+export type LedgerPresetRecord = {
+  id: string;
+  tools: number | null;
+  mcp: number | null;
+  tokens: number | null;
+  skills: string[];
+  sections: { mcpResourceServers: boolean | null };
+};
+
+/**
+ * The last real measurement of one preset.
+ *
+ * Always carries its own date and source: a number without provenance is not a
+ * measurement. `null` on the preset means "no measurement", never "zero".
+ */
+export type MeasuredReport = {
+  tools: number | null;
+  mcp: number | null;
+  tokens: number | null;
+  /** Measured skill count (`null` when the journal carried no list). */
+  skills: number | null;
+  sections: { mcpResourceServers: boolean | null };
+  generatedAt: string | null;
+  source: LedgerSource | null;
+};
+
 export type PresetReport = {
   id: string;
   name: string | null;
@@ -92,6 +151,9 @@ export type PresetReport = {
   model: ModelReport | null;
   skills: SkillsReport;
   tools: ToolsReport;
+  mcp: McpReport;
+  /** Last measurement from the ledger, or `null` when there is none. */
+  measured: MeasuredReport | null;
   isolation: IsolationReport[];
   enforcement: Enforcement;
   notes: string[];
@@ -108,6 +170,8 @@ export type CheckReport = {
   meta: {
     /** Guarantee of this command: nothing under $DSH_HOME is modified. */
     readOnly: true;
+    /** Journal this report's `measured` blocks were read from; `null` = none. */
+    ledger: { path: string; generatedAt: string | null } | null;
     notes: string[];
   };
 };
@@ -129,6 +193,14 @@ function fsCell(flags: FsFlags): string {
   return `${mark(flags.read)}/${writeMark(flags.write)}/${editMark(flags.edit)}`;
 }
 
+function measuredCell(measured: MeasuredReport | null): string {
+  if (measured === null) return 'нет замера';
+  const tools = measured.tools === null ? '?' : String(measured.tools);
+  const mcp = measured.mcp === null ? '?' : String(measured.mcp);
+  const skills = measured.skills === null ? '?' : String(measured.skills);
+  return `${tools}/${mcp}/${skills}@${measured.generatedAt ?? '?'}`;
+}
+
 /** Render the report as a human-readable table plus per-preset detail blocks. */
 export function formatTable(report: CheckReport): string {
   const lines: string[] = [];
@@ -136,12 +208,15 @@ export function formatTable(report: CheckReport): string {
   lines.push(`source       ${report.source}`);
   lines.push(`generatedAt  ${report.generatedAt}`);
   lines.push(`readOnly     ${report.meta.readOnly}`);
+  lines.push(
+    `ledger       ${report.meta.ledger === null ? '— (замеров нет)' : `${report.meta.ledger.path} @ ${report.meta.ledger.generatedAt ?? '?'}`}`,
+  );
   lines.push('');
 
   if (report.presets.length === 0) {
     lines.push('presets      нет данных');
   } else {
-    const header = ['ID', 'ORDER', 'MODEL', 'SKILLS pool/host/hidden', 'TOOLS rows', 'web', 'mcp', 'fs r/w/e', 'tools'];
+    const header = ['ID', 'ORDER', 'MODEL', 'SKILLS pool/host/hidden', 'TOOLS rows', 'web', 'mcp', 'fs r/w/e', 'tools', 'measured t/m/s @ date'];
     const rows = report.presets.map((preset) => [
       preset.id,
       preset.order === null ? '—' : String(preset.order),
@@ -152,6 +227,7 @@ export function formatTable(report: CheckReport): string {
       String(preset.tools.mcpClients.length),
       fsCell(preset.tools.fsFlags),
       preset.enforcement.tools,
+      measuredCell(preset.measured),
     ]);
 
     const widths = header.map((cell, index) =>
@@ -191,6 +267,25 @@ export function formatTable(report: CheckReport): string {
       lines.push(
         `  flags    fs=${fsCell(preset.tools.fsFlags)} web=${preset.tools.web ? 'yes' : 'no'} mcp=${preset.tools.mcpClients.length === 0 ? '—' : preset.tools.mcpClients.join(', ')} count=${preset.tools.count === null ? 'unknown' : String(preset.tools.count)}`,
       );
+      lines.push(
+        `  mcp      policy=${preset.mcp.policy.denyAllMcp ? 'deny $mcp' : 'none'}` +
+          `${preset.mcp.policy.raw.length === 0 ? '' : ` deny=[${preset.mcp.policy.raw.join(', ')}]`}` +
+          ` servers: enabled=${preset.mcp.servers.enabled.length === 0 ? '—' : preset.mcp.servers.enabled.join(', ')}` +
+          ` disabled=${preset.mcp.servers.disabled.length === 0 ? '—' : preset.mcp.servers.disabled.join(', ')}`,
+      );
+      if (preset.measured === null) {
+        lines.push('  measured — (нет замера)');
+      } else {
+        const source = preset.measured.source;
+        lines.push(
+          `  measured tools=${preset.measured.tools ?? '?'} mcp=${preset.measured.mcp ?? '?'}` +
+            ` tokens=${preset.measured.tokens ?? '?'} skills=${preset.measured.skills ?? '?'}` +
+            ` sections.mcpResourceServers=${preset.measured.sections.mcpResourceServers === null ? '?' : String(preset.measured.sections.mcpResourceServers)}`,
+        );
+        lines.push(
+          `  source   ${preset.measured.generatedAt ?? '?'} ${source === null ? '—' : `${source.kind} ${source.method ?? '?'} на ${source.host ?? '?'}`}`,
+        );
+      }
       if (preset.isolation.length > 0) {
         for (const isolation of preset.isolation) {
           lines.push(`  isolate  ${isolation.group} [${isolation.isolate.join(', ')}] → ${isolation.rows.join(', ')}`);

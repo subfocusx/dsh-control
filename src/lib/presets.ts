@@ -38,6 +38,8 @@ import {
   type ScannedSkill,
 } from './skills-scan.ts';
 import { isJsExpr } from './yaml.ts';
+import { collectMcpPolicies, collectMcpServers, mcpReportFor } from './mcp.ts';
+import { measuredFor, type Ledger } from './ledger.ts';
 import type {
   FsFlags,
   IsolationReport,
@@ -482,6 +484,10 @@ export type AssembleContext = {
   /** Engine entry point, used to resolve the office provider package. */
   enginePath: string | null;
   office: OfficeProvider;
+  /** MCP servers and per-preset policies, computed once per tree. */
+  mcp: { servers: ReturnType<typeof collectMcpServers>; policies: ReturnType<typeof collectMcpPolicies> };
+  /** Last measured journal, or null when there is none. */
+  ledger: Ledger | null;
   /** Tree-wide model indexes, computed once by {@link createModelIndex}. */
   modelIndex: {
     spawnTargets: Map<string, SpawnTarget>;
@@ -587,6 +593,11 @@ export function assemblePreset(declaration: PresetDeclaration, context: Assemble
   const skillsAssembly = assembleSkills(declaration, context);
   notes.push(...skillsAssembly.notes);
 
+  const mcp = mcpReportFor(declaration.id, context.mcp.servers, context.mcp.policies);
+  if (mcp.policy.denyAllMcp) {
+    notes.push('политика tool-visibility запрещает $mcp этому пресету: MCP скрыт по конфигурации');
+  }
+
   const tools: ToolsReport = {
     rows: declaration.toolRows.map((row) => asString(row.name) ?? '?'),
     fsFlags: fsFlagsOf(declaration, notes),
@@ -618,6 +629,8 @@ export function assemblePreset(declaration: PresetDeclaration, context: Assemble
     model,
     skills: skillsAssembly.skills,
     tools,
+    mcp,
+    measured: measuredFor(declaration.id, context.ledger),
     isolation: isolationOf(declaration),
     enforcement: { tools: 'declared', skills: 'visible' },
     notes,
@@ -632,7 +645,14 @@ export function assemblePreset(declaration: PresetDeclaration, context: Assemble
  */
 export function buildPresetReports(
   tree: Row[],
-  options: { managedPresetIds: string[]; env?: Env; profile: string; enginePath?: string | null },
+  options: {
+    managedPresetIds: string[];
+    env?: Env;
+    profile: string;
+    enginePath?: string | null;
+    /** Measured journal; `null` reports every preset as "no measurement". */
+    ledger?: Ledger | null;
+  },
 ): { presets: PresetReport[]; skipped: string[]; missing: string[] } {
   const env = options.env ?? process.env;
   const declarations = declarePresets(tree);
@@ -642,6 +662,8 @@ export function buildPresetReports(
     profile: options.profile,
     enginePath: options.enginePath ?? null,
     office: detectOfficeProvider(tree, env, options.profile, options.enginePath ?? null),
+    mcp: { servers: collectMcpServers(tree), policies: collectMcpPolicies(tree) },
+    ledger: options.ledger ?? null,
     modelIndex: createModelIndex(tree),
   };
 

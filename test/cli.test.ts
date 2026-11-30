@@ -13,7 +13,7 @@ const EMPTY_REPORT: CheckReport = {
   generatedAt: '2026-01-01T00:00:00.000Z',
   source: 'profile-only',
   presets: [],
-  meta: { readOnly: true, notes: ['note'] },
+  meta: { readOnly: true, ledger: null, notes: ['note'] },
 };
 
 const FULL_REPORT: CheckReport = {
@@ -50,12 +50,25 @@ const FULL_REPORT: CheckReport = {
         restrict: null,
         count: null,
       },
+      mcp: {
+        policy: { denyAllMcp: false, raw: [] },
+        servers: { enabled: ['demo-server'], disabled: [] },
+      },
+      measured: {
+        tools: 74,
+        mcp: 0,
+        tokens: 14626,
+        skills: 2,
+        sections: { mcpResourceServers: false },
+        generatedAt: '2026-11-30T14:41:34.806Z',
+        source: { kind: 'session-header', method: 'first request/header', host: 'live dsh.service' },
+      },
       isolation: [],
       enforcement: { tools: 'declared', skills: 'visible' },
       notes: ['count=null'],
     },
   ],
-  meta: { readOnly: true, notes: ['note'] },
+  meta: { readOnly: true, ledger: { path: '/repo/evidence/measured-latest.json', generatedAt: '2026-11-30T14:41:34.806Z' }, notes: ['note'] },
 };
 
 test('JSON report keeps the documented schema', () => {
@@ -68,6 +81,8 @@ test('JSON report keeps the documented schema', () => {
     'enforcement',
     'id',
     'isolation',
+    'mcp',
+    'measured',
     'model',
     'name',
     'notes',
@@ -115,6 +130,9 @@ test('table report renders preset columns and detail blocks', () => {
   assert.match(table, /pool\s+\/pool\/researcher/);
   assert.match(table, /host\s+office, office-docx, office-pptx, office-xlsx \(host-provided\)/);
   assert.match(table, /count=unknown/);
+  assert.match(table, /mcp\s+policy=none/);
+  assert.match(table, /measured tools=74 mcp=0 tokens=14626 skills=2/);
+  assert.match(table, /ledger\s+/);
   // Every rendered line is free of tabs, so the table cannot break alignment.
   assert.equal(table.includes('\t'), false);
 });

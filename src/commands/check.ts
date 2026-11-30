@@ -27,11 +27,16 @@ import {
 } from '../lib/paths.ts';
 import { composeProfile, type ComposeOptions, type ComposeResult } from '../lib/compose.ts';
 import { buildPresetReports } from '../lib/presets.ts';
+import { readLedger, resolveLedgerPath, type Ledger } from '../lib/ledger.ts';
 import { formatReport, type CheckReport, type Format } from '../lib/report.ts';
 
 export type CheckOptions = {
   profile: string;
   format: Format;
+  /** Only report this preset id; `null` reports every managed preset. */
+  preset?: string | null;
+  /** Journal path; `null`/absent falls back to `<repo>/evidence/measured-latest.json`. */
+  ledger?: string | null;
   env?: Env;
   /** Injectable clock, keeps output deterministic in tests. */
   now?: () => Date;
@@ -54,14 +59,20 @@ export function buildReport(options: {
   composition: ComposeResult;
   env?: Env;
   now?: () => Date;
+  /** Parsed journal, or `null` when there is none. */
+  ledger?: Ledger | null;
+  /** Absolute journal path, for `meta.ledger`. */
+  ledgerPath?: string | null;
 }): CheckReport {
   const env = options.env ?? process.env;
   const composition = options.composition;
+  const ledger = options.ledger ?? null;
   const { presets, skipped, missing } = buildPresetReports(composition.tree, {
     managedPresetIds: composition.managedPresetIds,
     env,
     profile: options.profile,
     enginePath: composition.engine,
+    ledger,
   });
 
   const metaNotes: string[] = [];
@@ -71,6 +82,16 @@ export function buildReport(options: {
       : 'source=profile-only: движок недоступен, дерево собрано упрощённым алгоритмом (не полное дерево движка)',
   );
   metaNotes.push('tools.count=null: фактический набор инструментов не выводится из конфигурации, требуется runtime');
+  if (ledger !== null) {
+    metaNotes.push(
+      `measured: из журнала ${options.ledgerPath ?? '?'} (generatedAt=${ledger.generatedAt ?? '?'}); ` +
+        `записей: ${String(ledger.presets.length)}`,
+    );
+  } else {
+    metaNotes.push(
+      `measured=null: журнала замеров нет по пути ${options.ledgerPath ?? '?'} — числа не подставляются`,
+    );
+  }
   metaNotes.push('enforcement: declared/visible — из конфигурации; verified в этой версии не выставляется');
   if (composition.unknownTags.length > 0) {
     const tags = [...new Set(composition.unknownTags.map((tag) => tag.tag))].join(', ');
@@ -91,7 +112,14 @@ export function buildReport(options: {
     generatedAt: (options.now ?? (() => new Date()))().toISOString(),
     source: composition.source,
     presets,
-    meta: { readOnly: true, notes: metaNotes },
+    meta: {
+      readOnly: true,
+      ledger:
+        options.ledgerPath === undefined || options.ledgerPath === null
+          ? null
+          : { path: options.ledgerPath, generatedAt: ledger?.generatedAt ?? null },
+      notes: metaNotes,
+    },
   };
 }
 
@@ -103,6 +131,9 @@ export function runCheck(options: CheckOptions): number {
   const env = options.env ?? process.env;
   const now = options.now ?? (() => new Date());
   const patchPath = resolveProfilePatchPath(options.profile, env);
+  const requestedPreset = options.preset?.trim();
+  const presetFilter =
+    requestedPreset !== undefined && requestedPreset.length > 0 ? requestedPreset : null;
 
   try {
     assertProfileExists(options.profile, env);
@@ -114,7 +145,38 @@ export function runCheck(options: CheckOptions): number {
       env,
     });
 
-    const report = buildReport({ profile: options.profile, composition, env, now });
+    const ledgerPath = resolveLedgerPath(options.ledger);
+    const ledgerRead = readLedger(ledgerPath);
+    if (!ledgerRead.ok) {
+      process.stderr.write(`warning: ${ledgerRead.error} (${ledgerRead.path}); measured=null\n`);
+    }
+    const ledger = ledgerRead.ok ? ledgerRead.ledger : null;
+
+    const report = buildReport({
+      profile: options.profile,
+      composition,
+      env,
+      now,
+      ledger,
+      ledgerPath,
+    });
+    if (!ledgerRead.ok) {
+      report.meta.notes.push(`журнал замеров не прочитан: ${ledgerRead.error} (${ledgerRead.path})`);
+    }
+
+    if (presetFilter !== null) {
+      const selected = report.presets.filter((preset) => preset.id === presetFilter);
+      if (selected.length === 0) {
+        process.stderr.write(
+          `error: пресет "${presetFilter}" не найден в отчёте; есть: ${
+            report.presets.map((preset) => preset.id).join(', ') || '—'
+          }\n`,
+        );
+        return 2;
+      }
+      report.presets = selected;
+      report.meta.notes.push(`фильтр --preset ${presetFilter}: показан только этот пресет`);
+    }
 
     for (const line of composition.diagnostics) process.stderr.write(`note: ${line}\n`);
     if (composition.engine === null) {

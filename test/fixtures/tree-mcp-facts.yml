@@ -1,0 +1,74 @@
+# MCP facts of a composed tree, in the shape the live profile has: one global
+# mcp-manager with a map of servers, one tool-visibility row with per-preset
+# policies, and two presets — one with `$mcp` denied, one with a literal deny
+# that is not the MCP alias. `manual-off` is the only server switched off.
+- id: mcp-manager
+  name: '@deepseek-ai/dsh-mcp-manager'
+  config:
+    servers:
+      bitwarden:
+        transport: stdio
+        command: node
+      google-ads:
+        transport: stdio
+        command: node
+        enabled: true
+      manual-off:
+        transport: stdio
+        command: node
+        enabled: false
+
+- id: tool-visibility
+  name: 'dsh-tool-visibility'
+  config:
+    policies:
+      researcher:
+        deny: ['$mcp']
+      coder:
+        deny: ['mcp__bitwarden__*', 'bash']
+      empty:
+        deny: []
+
+- insert:
+    - id: preset-researcher
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: researcher
+        order: 10
+        plugins:
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              write: false
+              edit: false
+
+    - id: preset-coder
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: coder
+        order: 20
+        plugins:
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              write: true
+              edit: true
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+
+    - id: preset-analyst
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: analyst
+        order: 15
+        plugins:
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              write: false
+              edit: false

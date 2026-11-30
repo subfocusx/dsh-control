@@ -56,7 +56,10 @@ const USAGE = `dsh-control — управление возможностями �
   --i-know             разрешить запись в живой профиль (по умолчанию отказ)
   --last               для rollback: последний бэкап; для diff: последний бэкап
   --to <file>          для rollback: конкретный файл бэкапа
-  --preset <id>        для mask skills: пресет, для которого строится маска
+  --preset <id>        для check: отчёт только по этому пресету;
+                       для mask skills: пресет, для которого строится маска
+  --ledger <path>      для check: журнал замеров (по умолчанию
+                       <repo>/evidence/measured-latest.json, если файл есть)
   --allow <a,b,c>      для mask skills: разрешённые имена скиллов (остальные скрываются)
   --allow-none         для mask skills: скрыть всё (пустой allow) — требуется явно
   --pnpm-flag <flag>   для plan/apply deploy: repeatable, каждый флаг добавляется
@@ -95,8 +98,10 @@ export type CliOptions = {
   iKnow: boolean;
   last: boolean;
   to: string | null;
-  /** `mask skills`: preset id. */
+  /** `check`: filter to one preset; `mask skills`: preset id. */
   preset: string | null;
+  /** `check`: measured-journal path. */
+  ledger: string | null;
   /** `mask skills`: raw `--allow` value. */
   allow: string | null;
   /** `mask skills`: explicit "hide everything". */
@@ -133,6 +138,7 @@ export function parseArgs(argv: string[]): CliOptions {
     last: false,
     to: null,
     preset: null,
+    ledger: null,
     allow: null,
     allowNone: false,
     apply: false,
@@ -187,11 +193,12 @@ export function parseArgs(argv: string[]): CliOptions {
       options.pnpmFlags.push(value);
       continue;
     }
-    const valued: [string, 'intent' | 'targetCopy' | 'to' | 'preset' | 'allow'][] = [
+    const valued: [string, 'intent' | 'targetCopy' | 'to' | 'preset' | 'ledger' | 'allow'][] = [
       ['--intent', 'intent'],
       ['--target-copy', 'targetCopy'],
       ['--to', 'to'],
       ['--preset', 'preset'],
+      ['--ledger', 'ledger'],
       ['--allow', 'allow'],
     ];
     const matched = valued.find(([flag]) => arg === flag || arg.startsWith(`${flag}=`));
@@ -344,7 +351,13 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
 
   switch (options.command) {
     case 'check':
-      return runCheck({ profile: options.profile, format: options.format, env });
+      return runCheck({
+        profile: options.profile,
+        format: options.format,
+        preset: options.preset,
+        ledger: options.ledger,
+        env,
+      });
     case 'plan':
       return options.subcommand === 'deploy'
         ? runPlanDeploy({ ...writeOptions, env })

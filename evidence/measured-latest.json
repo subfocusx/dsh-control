@@ -1,0 +1,86 @@
+{
+  "generatedAt": "2026-11-30T14:41:34.806Z",
+  "source": {
+    "kind": "session-header",
+    "method": "первый request/header в <DSH_HOME>/sessions/<slug>/<sessionId>/session.v4.jsonl.zstd (чтение через zstdcat); tokenFormula=ceil(len(JSON.stringify(tools))/4)+4",
+    "host": "live dsh.service"
+  },
+  "presets": [
+    {
+      "id": "researcher",
+      "tools": 74,
+      "mcp": 0,
+      "tokens": 14626,
+      "skills": [
+        "quick-research",
+        "universal-analysis"
+      ],
+      "sections": {
+        "mcpResourceServers": false
+      }
+    },
+    {
+      "id": "coder",
+      "tools": 78,
+      "mcp": 0,
+      "tokens": 15845,
+      "skills": [
+        "frontend-backend-link-check",
+        "frontend-design",
+        "plan-mod",
+        "stitch-mcp",
+        "systematic-debugging"
+      ],
+      "sections": {
+        "mcpResourceServers": false
+      }
+    },
+    {
+      "id": "analyst",
+      "tools": 78,
+      "mcp": 0,
+      "tokens": 15485,
+      "skills": [
+        "google-ads-audit",
+        "marketing-agentic-search-optimizer",
+        "universal-analysis"
+      ],
+      "sections": {
+        "mcpResourceServers": false
+      }
+    },
+    {
+      "id": "tester",
+      "tools": 81,
+      "mcp": 0,
+      "tokens": 16085,
+      "skills": [
+        "frontend-backend-link-check",
+        "responsive-visual-qa",
+        "systematic-debugging",
+        "universal-testing"
+      ],
+      "sections": {
+        "mcpResourceServers": false
+      }
+    },
+    {
+      "id": "chief",
+      "tools": 229,
+      "mcp": 141,
+      "tokens": 41418,
+      "skills": [
+        "dispatching-parallel-agents",
+        "office",
+        "office-docx",
+        "office-pptx",
+        "office-xlsx",
+        "plan-mod",
+        "quick-research"
+      ],
+      "sections": {
+        "mcpResourceServers": true
+      }
+    }
+  ]
+}
