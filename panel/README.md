@@ -107,6 +107,39 @@ is identical to the one the shipped packages produce.
    один раз и проверьте снова; если и после этого старое — скажите об этом в
    отчёте: значит, HMR не подхватил бандл, и нужна перезагрузка страницы.
 
+## Как применять изменения host-части без рестарта сервиса
+
+`dsh-hmr` в профиле включён базовым бандлом с `root: []`, то есть **правка файлов
+пакета сама по себе ничего не перезагружает**: `touch panel/src/remote.ts` не меняет
+ни `rev` клиентского графа, ни ответ Remote. Но README `@deepseek-ai/dsh-hmr`
+фиксирует рабочее правило: *«Profile recompositions run by HMR's profile watches
+and by Plugin Manager also replace plugins whose loaded files below the profile
+directory changed on disk. This covers installed packages below `node_modules` and
+the targets of linked packages»*. Значит нужен не файловый сторож, а
+**перекомпозиция профиля**, и её даёт Plugin Manager.
+
+Проверенный цикл (сервис не перезапускается, `MainPID` не меняется):
+
+1. внести правку в `panel/src/**`;
+2. через RPC Plugin Manager пересобрать слой бандла: `pluginManager/setBundleEnabled`
+   с `{name: "dsh-control-panel", enabled: false}`, затем `{..., enabled: true}`.
+   Оба вызова отвечают `application: "applied"`. `dependencies` и
+   `dsh.profile.bundles` в профиле после пары возвращаются к прежнему содержимому
+   (тот же sha `package.json`), `cordis.patch.yml` не меняется вовсе;
+3. проверить результат вызовом Remote: `POST /api/dshControl/overview` с
+   `{"type":"client-request","rpcId":"<uuid>","method":"dshControl/overview","payload":{"args":{}}}`.
+
+Точечная альтернатива — `pluginManager/setPluginEnabled` с `entryId` из
+`pluginManager/listPlugins` (для этого пакета `include:dsh-control-panel`): она
+перезагружает ровно одну запись (`reload([patchId])`), но оставляет в живом
+`cordis.patch.yml` строку `- id: dsh-control-panel` с `disabled: false`.
+
+Чего этот цикл **не** исправляет: сигнатуру `@Remote`. Её читает сам typert-шлюз из
+JS-функции, поэтому объектный параметр, дефолт или rest дают
+`gateway/signature-invalid` уже после монтирования. От этого есть офлайн-тест
+`test/remote-signature.test.ts`: он разбирает исходник так же, как шлюз разбирает
+runtime-функцию, и падает в обычном `node --test`, не доходя до живого Host.
+
 ## Tests
 
 ```
