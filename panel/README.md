@@ -12,7 +12,7 @@ is `Capabilities` in English and `Возможности` in Russian.
 
 | Preset | Tools | Skills | MCP |
 | --- | --- | --- | --- |
-| `researcher` | measured number, "Измерено · date", plus the declared tool rows | measured skill count plus the declared pool | one of the four agreed states |
+| `researcher` | measured number, "Измерено · date", plus the declared tool rows | measured skill count plus the declared pool | one of the four agreed states, plus a compact `План…` link |
 
 Rules the screen keeps:
 
@@ -28,8 +28,14 @@ Rules the screen keeps:
   server is switched off), `Доступен` (a measurement actually saw MCP tools) and
   `Не проверено` (anything else). Long lists are one tap away in `<details>`, and
   the state word is never truncated;
+- **a row stays a row.** The only per-row action is a compact `План…` link
+  (~89 px per row at 700 px); the matrix of actions lives in the plan block
+  itself: preset selector, action selector (`открыть`/`закрыть` follows the state
+  the row shows, plus `каталог`, `дать скилл`, `отобрать скилл`) and a value field
+  that appears only for skill actions;
 - **nothing is written.** The panel has no write path: it runs
-  `dsh-control check --format json` and renders the answer.
+  `dsh-control check --format json` and renders the answer, and the plan block
+  only ever calls `dshControl/plan`.
 
 ## Data path
 

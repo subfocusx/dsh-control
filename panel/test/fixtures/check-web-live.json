@@ -1,0 +1,712 @@
+{
+  "profile": "web",
+  "generatedAt": "2026-11-30T19:13:07.974Z",
+  "source": "composed",
+  "presets": [
+    {
+      "id": "researcher",
+      "name": "Researcher",
+      "order": 10,
+      "model": {
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "reasoningEffort": "low",
+        "origin": "tool-subagent",
+        "declaredBy": "tool-researcher",
+        "agentPreset": "researcher",
+        "allowedAgentPresets": null,
+        "spawns": []
+      },
+      "skills": {
+        "assigned": [
+          "quick-research",
+          "universal-analysis"
+        ],
+        "pool": [
+          "/home/sfx/.dsh/profiles/web/skill-masks/researcher",
+          "/home/sfx/.dsh/skill-pools/researcher"
+        ],
+        "hostProvided": [
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx"
+        ],
+        "hiddenByPolicy": [
+          "copywriting",
+          "direct",
+          "dispatching-parallel-agents",
+          "frontend-backend-link-check",
+          "frontend-design",
+          "google-ads-audit",
+          "google-oauth-script",
+          "landing-page",
+          "marketing-agentic-search-optimizer",
+          "marketing-growth-hacker",
+          "marketing-seo-specialist",
+          "new-agent-preset",
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx",
+          "plan-mod",
+          "responsive-visual-qa",
+          "seo-geo-engine",
+          "stitch-mcp",
+          "systematic-debugging",
+          "universal-testing",
+          "youtube-content"
+        ],
+        "sourceCounts": {
+          "custom": 25,
+          "host:@deepseek-ai/dsh-skill-office": 4
+        }
+      },
+      "tools": {
+        "rows": [
+          "@deepseek-ai/dsh-tool-skill",
+          "@deepseek-ai/dsh-tool-fs",
+          "@deepseek-ai/dsh-tool-fs-search",
+          "@deepseek-ai/dsh-tool-web"
+        ],
+        "fsFlags": {
+          "read": true,
+          "write": false,
+          "edit": false
+        },
+        "web": true,
+        "mcpClients": [],
+        "restrict": null,
+        "count": null
+      },
+      "mcp": {
+        "policy": {
+          "denyAllMcp": true,
+          "raw": [
+            "$mcp"
+          ]
+        },
+        "servers": {
+          "enabled": [
+            "bitwarden",
+            "google-ads",
+            "google-analytics",
+            "google-drive",
+            "google-tag-manager"
+          ],
+          "disabled": [
+            "cloudflare"
+          ]
+        }
+      },
+      "measured": {
+        "tools": 74,
+        "mcp": 0,
+        "tokens": 14626,
+        "skills": 2,
+        "sections": {
+          "mcpResourceServers": false
+        },
+        "generatedAt": "2026-11-30T14:41:34.806Z",
+        "source": {
+          "kind": "session-header",
+          "method": "первый request/header в <DSH_HOME>/sessions/<slug>/<sessionId>/session.v4.jsonl.zstd (чтение через zstdcat); tokenFormula=ceil(len(JSON.stringify(tools))/4)+4",
+          "host": "live dsh.service"
+        }
+      },
+      "isolation": [
+        {
+          "group": "compaction",
+          "isolate": [
+            "compaction",
+            "toolResultPruner"
+          ],
+          "rows": [
+            "@deepseek-ai/dsh-compaction-basic",
+            "@deepseek-ai/dsh-compaction-tool-result-pruner"
+          ]
+        }
+      ],
+      "enforcement": {
+        "tools": "declared",
+        "skills": "visible"
+      },
+      "notes": [
+        "includeDefaultRoots=false: ~/.dsh/skills и ~/.agents/skills не сканируются",
+        "office-скиллы приходят от Host-провайдера @deepseek-ai/dsh-skill-office (package-assets), с диска не сканируются",
+        "политика tool-visibility запрещает $mcp этому пресету: MCP скрыт по конфигурации",
+        "фактическое число инструментов из конфигурации не выводится: count=null, требуется runtime"
+      ]
+    },
+    {
+      "id": "coder",
+      "name": "Coder",
+      "order": 11,
+      "model": {
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "reasoningEffort": "low",
+        "origin": "tool-subagent",
+        "declaredBy": "tool-coder",
+        "agentPreset": "coder",
+        "allowedAgentPresets": null,
+        "spawns": []
+      },
+      "skills": {
+        "assigned": [
+          "frontend-backend-link-check",
+          "frontend-design",
+          "plan-mod",
+          "stitch-mcp",
+          "systematic-debugging"
+        ],
+        "pool": [
+          "/home/sfx/.dsh/profiles/web/skill-masks/coder",
+          "/home/sfx/.dsh/skill-pools/coder"
+        ],
+        "hostProvided": [
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx"
+        ],
+        "hiddenByPolicy": [
+          "copywriting",
+          "direct",
+          "dispatching-parallel-agents",
+          "google-ads-audit",
+          "google-oauth-script",
+          "landing-page",
+          "marketing-agentic-search-optimizer",
+          "marketing-growth-hacker",
+          "marketing-seo-specialist",
+          "new-agent-preset",
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx",
+          "quick-research",
+          "responsive-visual-qa",
+          "seo-geo-engine",
+          "universal-analysis",
+          "universal-testing",
+          "youtube-content"
+        ],
+        "sourceCounts": {
+          "custom": 25,
+          "host:@deepseek-ai/dsh-skill-office": 4
+        }
+      },
+      "tools": {
+        "rows": [
+          "@deepseek-ai/dsh-tool-skill",
+          "@deepseek-ai/dsh-tool-bash",
+          "@deepseek-ai/dsh-tool-fs",
+          "@deepseek-ai/dsh-tool-fs-search",
+          "@deepseek-ai/dsh-tool-jobs"
+        ],
+        "fsFlags": {
+          "read": true,
+          "write": true,
+          "edit": true
+        },
+        "web": false,
+        "mcpClients": [],
+        "restrict": null,
+        "count": null
+      },
+      "mcp": {
+        "policy": {
+          "denyAllMcp": true,
+          "raw": [
+            "$mcp"
+          ]
+        },
+        "servers": {
+          "enabled": [
+            "bitwarden",
+            "google-ads",
+            "google-analytics",
+            "google-drive",
+            "google-tag-manager"
+          ],
+          "disabled": [
+            "cloudflare"
+          ]
+        }
+      },
+      "measured": {
+        "tools": 78,
+        "mcp": 0,
+        "tokens": 15845,
+        "skills": 5,
+        "sections": {
+          "mcpResourceServers": false
+        },
+        "generatedAt": "2026-11-30T14:41:34.806Z",
+        "source": {
+          "kind": "session-header",
+          "method": "первый request/header в <DSH_HOME>/sessions/<slug>/<sessionId>/session.v4.jsonl.zstd (чтение через zstdcat); tokenFormula=ceil(len(JSON.stringify(tools))/4)+4",
+          "host": "live dsh.service"
+        }
+      },
+      "isolation": [
+        {
+          "group": "compaction",
+          "isolate": [
+            "compaction",
+            "toolResultPruner"
+          ],
+          "rows": [
+            "@deepseek-ai/dsh-compaction-basic",
+            "@deepseek-ai/dsh-compaction-tool-result-pruner"
+          ]
+        }
+      ],
+      "enforcement": {
+        "tools": "declared",
+        "skills": "visible"
+      },
+      "notes": [
+        "includeDefaultRoots=false: ~/.dsh/skills и ~/.agents/skills не сканируются",
+        "office-скиллы приходят от Host-провайдера @deepseek-ai/dsh-skill-office (package-assets), с диска не сканируются",
+        "политика tool-visibility запрещает $mcp этому пресету: MCP скрыт по конфигурации",
+        "фактическое число инструментов из конфигурации не выводится: count=null, требуется runtime"
+      ]
+    },
+    {
+      "id": "analyst",
+      "name": "Analyst",
+      "order": 12,
+      "model": {
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "reasoningEffort": "low",
+        "origin": "tool-subagent",
+        "declaredBy": "tool-analyst",
+        "agentPreset": "analyst",
+        "allowedAgentPresets": null,
+        "spawns": []
+      },
+      "skills": {
+        "assigned": [
+          "google-ads-audit",
+          "marketing-agentic-search-optimizer",
+          "universal-analysis"
+        ],
+        "pool": [
+          "/home/sfx/.dsh/profiles/web/skill-masks/analyst",
+          "/home/sfx/.dsh/skill-pools/analyst"
+        ],
+        "hostProvided": [
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx"
+        ],
+        "hiddenByPolicy": [
+          "copywriting",
+          "direct",
+          "dispatching-parallel-agents",
+          "frontend-backend-link-check",
+          "frontend-design",
+          "google-oauth-script",
+          "landing-page",
+          "marketing-growth-hacker",
+          "marketing-seo-specialist",
+          "new-agent-preset",
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx",
+          "plan-mod",
+          "quick-research",
+          "responsive-visual-qa",
+          "seo-geo-engine",
+          "stitch-mcp",
+          "systematic-debugging",
+          "universal-testing",
+          "youtube-content"
+        ],
+        "sourceCounts": {
+          "custom": 25,
+          "host:@deepseek-ai/dsh-skill-office": 4
+        }
+      },
+      "tools": {
+        "rows": [
+          "@deepseek-ai/dsh-tool-skill",
+          "@deepseek-ai/dsh-tool-bash",
+          "@deepseek-ai/dsh-tool-fs",
+          "@deepseek-ai/dsh-tool-fs-search",
+          "@deepseek-ai/dsh-tool-web",
+          "@deepseek-ai/dsh-tool-jobs"
+        ],
+        "fsFlags": {
+          "read": true,
+          "write": false,
+          "edit": false
+        },
+        "web": true,
+        "mcpClients": [],
+        "restrict": null,
+        "count": null
+      },
+      "mcp": {
+        "policy": {
+          "denyAllMcp": true,
+          "raw": [
+            "$mcp"
+          ]
+        },
+        "servers": {
+          "enabled": [
+            "bitwarden",
+            "google-ads",
+            "google-analytics",
+            "google-drive",
+            "google-tag-manager"
+          ],
+          "disabled": [
+            "cloudflare"
+          ]
+        }
+      },
+      "measured": {
+        "tools": 78,
+        "mcp": 0,
+        "tokens": 15485,
+        "skills": 3,
+        "sections": {
+          "mcpResourceServers": false
+        },
+        "generatedAt": "2026-11-30T14:41:34.806Z",
+        "source": {
+          "kind": "session-header",
+          "method": "первый request/header в <DSH_HOME>/sessions/<slug>/<sessionId>/session.v4.jsonl.zstd (чтение через zstdcat); tokenFormula=ceil(len(JSON.stringify(tools))/4)+4",
+          "host": "live dsh.service"
+        }
+      },
+      "isolation": [
+        {
+          "group": "compaction",
+          "isolate": [
+            "compaction",
+            "toolResultPruner"
+          ],
+          "rows": [
+            "@deepseek-ai/dsh-compaction-basic",
+            "@deepseek-ai/dsh-compaction-tool-result-pruner"
+          ]
+        }
+      ],
+      "enforcement": {
+        "tools": "declared",
+        "skills": "visible"
+      },
+      "notes": [
+        "includeDefaultRoots=false: ~/.dsh/skills и ~/.agents/skills не сканируются",
+        "office-скиллы приходят от Host-провайдера @deepseek-ai/dsh-skill-office (package-assets), с диска не сканируются",
+        "политика tool-visibility запрещает $mcp этому пресету: MCP скрыт по конфигурации",
+        "фактическое число инструментов из конфигурации не выводится: count=null, требуется runtime"
+      ]
+    },
+    {
+      "id": "tester",
+      "name": "Tester",
+      "order": 13,
+      "model": {
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "reasoningEffort": "low",
+        "origin": "tool-subagent",
+        "declaredBy": "tool-tester",
+        "agentPreset": "tester",
+        "allowedAgentPresets": null,
+        "spawns": []
+      },
+      "skills": {
+        "assigned": [
+          "frontend-backend-link-check",
+          "responsive-visual-qa",
+          "systematic-debugging",
+          "universal-testing"
+        ],
+        "pool": [
+          "/home/sfx/.dsh/profiles/web/skill-masks/tester",
+          "/home/sfx/.dsh/skill-pools/tester"
+        ],
+        "hostProvided": [
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx"
+        ],
+        "hiddenByPolicy": [
+          "copywriting",
+          "direct",
+          "dispatching-parallel-agents",
+          "frontend-design",
+          "google-ads-audit",
+          "google-oauth-script",
+          "landing-page",
+          "marketing-agentic-search-optimizer",
+          "marketing-growth-hacker",
+          "marketing-seo-specialist",
+          "new-agent-preset",
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx",
+          "plan-mod",
+          "quick-research",
+          "seo-geo-engine",
+          "stitch-mcp",
+          "universal-analysis",
+          "youtube-content"
+        ],
+        "sourceCounts": {
+          "custom": 25,
+          "host:@deepseek-ai/dsh-skill-office": 4
+        }
+      },
+      "tools": {
+        "rows": [
+          "@deepseek-ai/dsh-tool-skill",
+          "@deepseek-ai/dsh-tool-bash",
+          "@deepseek-ai/dsh-tool-fs",
+          "@deepseek-ai/dsh-tool-fs-search",
+          "@deepseek-ai/dsh-tool-web",
+          "@deepseek-ai/dsh-tool-jobs"
+        ],
+        "fsFlags": {
+          "read": true,
+          "write": true,
+          "edit": true
+        },
+        "web": true,
+        "mcpClients": [],
+        "restrict": null,
+        "count": null
+      },
+      "mcp": {
+        "policy": {
+          "denyAllMcp": true,
+          "raw": [
+            "$mcp"
+          ]
+        },
+        "servers": {
+          "enabled": [
+            "bitwarden",
+            "google-ads",
+            "google-analytics",
+            "google-drive",
+            "google-tag-manager"
+          ],
+          "disabled": [
+            "cloudflare"
+          ]
+        }
+      },
+      "measured": {
+        "tools": 81,
+        "mcp": 0,
+        "tokens": 16085,
+        "skills": 4,
+        "sections": {
+          "mcpResourceServers": false
+        },
+        "generatedAt": "2026-11-30T14:41:34.806Z",
+        "source": {
+          "kind": "session-header",
+          "method": "первый request/header в <DSH_HOME>/sessions/<slug>/<sessionId>/session.v4.jsonl.zstd (чтение через zstdcat); tokenFormula=ceil(len(JSON.stringify(tools))/4)+4",
+          "host": "live dsh.service"
+        }
+      },
+      "isolation": [
+        {
+          "group": "compaction",
+          "isolate": [
+            "compaction",
+            "toolResultPruner"
+          ],
+          "rows": [
+            "@deepseek-ai/dsh-compaction-basic",
+            "@deepseek-ai/dsh-compaction-tool-result-pruner"
+          ]
+        }
+      ],
+      "enforcement": {
+        "tools": "declared",
+        "skills": "visible"
+      },
+      "notes": [
+        "includeDefaultRoots=false: ~/.dsh/skills и ~/.agents/skills не сканируются",
+        "office-скиллы приходят от Host-провайдера @deepseek-ai/dsh-skill-office (package-assets), с диска не сканируются",
+        "политика tool-visibility запрещает $mcp этому пресету: MCP скрыт по конфигурации",
+        "фактическое число инструментов из конфигурации не выводится: count=null, требуется runtime"
+      ]
+    },
+    {
+      "id": "chief",
+      "name": "Chief",
+      "order": 0,
+      "model": {
+        "provider": "opencode-go",
+        "model": "deepseek-v4.1-flash",
+        "reasoningEffort": "high",
+        "origin": "agent-default-model",
+        "declaredBy": "agent-default-model",
+        "agentPreset": "chief",
+        "allowedAgentPresets": null,
+        "spawns": [
+          {
+            "rowId": "tool-researcher",
+            "agentPreset": "researcher",
+            "provider": "opencode-go",
+            "model": "deepseek-v4.1-flash",
+            "reasoningEffort": "low"
+          },
+          {
+            "rowId": "tool-coder",
+            "agentPreset": "coder",
+            "provider": "opencode-go",
+            "model": "deepseek-v4.1-flash",
+            "reasoningEffort": "low"
+          },
+          {
+            "rowId": "tool-analyst",
+            "agentPreset": "analyst",
+            "provider": "opencode-go",
+            "model": "deepseek-v4.1-flash",
+            "reasoningEffort": "low"
+          },
+          {
+            "rowId": "tool-tester",
+            "agentPreset": "tester",
+            "provider": "opencode-go",
+            "model": "deepseek-v4.1-flash",
+            "reasoningEffort": "low"
+          }
+        ]
+      },
+      "skills": {
+        "assigned": [
+          "dispatching-parallel-agents",
+          "plan-mod",
+          "quick-research"
+        ],
+        "pool": [
+          "/home/sfx/.dsh/skill-pools/chief"
+        ],
+        "hostProvided": [
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx"
+        ],
+        "hiddenByPolicy": [],
+        "sourceCounts": {
+          "custom": 3,
+          "host:@deepseek-ai/dsh-skill-office": 4
+        }
+      },
+      "tools": {
+        "rows": [
+          "@deepseek-ai/dsh-tool-skill",
+          "@deepseek-ai/dsh-tool-fs",
+          "@deepseek-ai/dsh-tool-fs-search",
+          "@deepseek-ai/dsh-tool-web",
+          "@deepseek-ai/dsh-tool-todo",
+          "@deepseek-ai/dsh-tool-ask-user",
+          "@deepseek-ai/dsh-tool-present",
+          "@deepseek-ai/dsh-tool-subagent",
+          "@deepseek-ai/dsh-tool-subagent",
+          "@deepseek-ai/dsh-tool-subagent",
+          "@deepseek-ai/dsh-tool-subagent",
+          "@deepseek-ai/dsh-tool-subagent-control"
+        ],
+        "fsFlags": {
+          "read": true,
+          "write": false,
+          "edit": false
+        },
+        "web": true,
+        "mcpClients": [],
+        "restrict": null,
+        "count": null
+      },
+      "mcp": {
+        "policy": {
+          "denyAllMcp": false,
+          "raw": []
+        },
+        "servers": {
+          "enabled": [
+            "bitwarden",
+            "google-ads",
+            "google-analytics",
+            "google-drive",
+            "google-tag-manager"
+          ],
+          "disabled": [
+            "cloudflare"
+          ]
+        }
+      },
+      "measured": {
+        "tools": 229,
+        "mcp": 141,
+        "tokens": 41418,
+        "skills": 7,
+        "sections": {
+          "mcpResourceServers": true
+        },
+        "generatedAt": "2026-11-30T14:41:34.806Z",
+        "source": {
+          "kind": "session-header",
+          "method": "первый request/header в <DSH_HOME>/sessions/<slug>/<sessionId>/session.v4.jsonl.zstd (чтение через zstdcat); tokenFormula=ceil(len(JSON.stringify(tools))/4)+4",
+          "host": "live dsh.service"
+        }
+      },
+      "isolation": [
+        {
+          "group": "compaction",
+          "isolate": [
+            "compaction",
+            "toolResultPruner"
+          ],
+          "rows": [
+            "@deepseek-ai/dsh-compaction-basic",
+            "@deepseek-ai/dsh-compaction-tool-result-pruner"
+          ]
+        }
+      ],
+      "enforcement": {
+        "tools": "declared",
+        "skills": "visible"
+      },
+      "notes": [
+        "includeDefaultRoots=false: ~/.dsh/skills и ~/.agents/skills не сканируются",
+        "office-скиллы приходят от Host-провайдера @deepseek-ai/dsh-skill-office (package-assets), с диска не сканируются",
+        "фактическое число инструментов из конфигурации не выводится: count=null, требуется runtime",
+        "модель взята из строки agent-default-model (модель сессии по умолчанию), а не из tool-subagent"
+      ]
+    }
+  ],
+  "meta": {
+    "readOnly": true,
+    "ledger": {
+      "path": "/home/sfx/work/code/dsh-control-b/evidence/measured-latest.json",
+      "generatedAt": "2026-11-30T14:41:34.806Z"
+    },
+    "notes": [
+      "source=composed: дерево получено из --dump-config движка на зеркале профиля; !!js не вычислялся",
+      "tools.count=null: фактический набор инструментов не выводится из конфигурации, требуется runtime",
+      "measured: из журнала /home/sfx/work/code/dsh-control-b/evidence/measured-latest.json (generatedAt=2026-11-30T14:41:34.806Z); записей: 5",
+      "enforcement: declared/visible — из конфигурации; verified в этой версии не выставляется",
+      "поставленные бандлом пресеты, которых не касается профильный слой, в отчёт не включены: standard, ptc, minimal, cordis"
+    ]
+  }
+}

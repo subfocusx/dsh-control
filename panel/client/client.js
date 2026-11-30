@@ -62,6 +62,13 @@
     tokens: '{n} tokens',
     source: 'Source: {kind} on {host}',
     actions: 'Plan',
+    planOpen: 'Plan…',
+    planOpenHint: 'Plan: {action} for {preset}',
+    planPresetLabel: 'preset',
+    planActionLabel: 'action',
+    planValueLabel: 'value',
+    planValueDir: 'directory with skills',
+    planBuild: 'Build the plan',
     planMcpHide: 'Plan: close access',
     planMcpShow: 'Plan: open access',
     planCatalog: 'Plan: catalogue',
@@ -126,6 +133,13 @@
     tokens: '{n} токенов',
     source: 'Источник: {kind} на {host}',
     actions: 'План',
+    planOpen: 'План…',
+    planOpenHint: 'План: {action} для {preset}',
+    planPresetLabel: 'пресет',
+    planActionLabel: 'действие',
+    planValueLabel: 'значение',
+    planValueDir: 'каталог со скиллами',
+    planBuild: 'Построить план',
     planMcpHide: 'План: закрыть доступ',
     planMcpShow: 'План: открыть доступ',
     planCatalog: 'План: каталог',
@@ -273,6 +287,16 @@ function buildCss() {
   '.dcp-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;min-width:0;}',
   '.dcp-actions .dcp-btn{font-size:11px;padding:2px 8px;}',
   '.dcp-skillInput{width:100%;min-width:0;max-width:150px;font:inherit;font-size:11px;padding:2px 6px;border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:6px;background:transparent;color:inherit;}',
+  // The row carries one compact link, so a row stays a row.
+  '.dcp-planLink{align-self:flex-start;margin-top:3px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:11px;text-decoration:underline;text-underline-offset:2px;cursor:pointer;opacity:.8;}',
+  '.dcp-planLink:hover,.dcp-planLink:focus-visible{opacity:1;}',
+  // The control strip of the plan block: preset, action, value, build.
+  '.dcp-planCtl{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:0 0 10px;}',
+  '.dcp-planCtlItem{display:flex;flex-direction:column;gap:2px;min-width:0;}',
+  '.dcp-planCtlWide{flex:1 1 160px;}',
+  '.dcp-planCtlLabel{font-size:10px;text-transform:uppercase;letter-spacing:.05em;opacity:.6;}',
+  '.dcp-select,.dcp-input{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:6px;background:transparent;color:inherit;min-width:0;}',
+  '.dcp-planBuild{align-self:flex-end;}',
   '.dcp-plan{border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;}',
   '.dcp-planHead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;}',
   '.dcp-planTitle{font-size:14px;font-weight:600;margin:0;}',
@@ -641,62 +665,26 @@ function injectStyle() {
     }
 
     /**
-     * The plan buttons of one preset: MCP toggle, catalogue, skill give/take.
+     * The one action a row carries: a compact link that opens the plan block for
+     * this preset.
      *
-     * The MCP button's action comes from the state the cell already shows, so the
-     * page never guesses: a hidden preset offers "open", everything else offers
-     * "close".
+     * The matrix of actions lives in the block itself, not in the row: a row that
+     * held an input and three buttons grew to ~250 px and stopped being a row.
      * @param preset - screen row of one preset.
      * @param t - translator.
-     * @param actions - `{onPlan, onDraft, draftOf}` handlers.
-     * @returns an array of nodes.
+     * @param actions - `{onOpen}` handler.
+     * @returns the link node.
      */
-    function mcpActions(preset, t, actions) {
+    function planLink(preset, t, actions) {
       var action = mcpPlanAction(preset);
-      return h('div', { className: 'dcp-actions' }, h('button', {
+      return h('button', {
         type: 'button',
-        className: 'dcp-btn',
-        'data-action': action,
-        title: fill(t('planTitle'), { action: t(PLAN_ACTION_KEYS[action]), preset: preset.id }),
-        onClick: function () { actions.onPlan(preset.id, action, ''); }
-      }, t(action === 'mcp-hidden' ? 'planMcpHide' : 'planMcpShow')));
-    }
-
-    function skillsActions(preset, t, actions) {
-      var draft = actions.draftOf(preset.id);
-      return h('div', { className: 'dcp-actions' }, [
-        h('input', {
-          type: 'text',
-          className: 'dcp-skillInput',
-          'data-skill-input': preset.id,
-          placeholder: t('skillName'),
-          value: draft,
-          onChange: function (event) {
-            actions.onDraft(preset.id, event && event.target ? event.target.value : draft);
-          }
-        }),
-        h('button', {
-          type: 'button',
-          className: 'dcp-btn',
-          'data-action': 'skill-grant',
-          title: fill(t('planTitle'), { action: t('planActionSkillGrant'), preset: preset.id }),
-          onClick: function () { actions.onPlan(preset.id, 'skill-grant', actions.draftOf(preset.id)); }
-        }, t('planGrant')),
-        h('button', {
-          type: 'button',
-          className: 'dcp-btn',
-          'data-action': 'skill-revoke',
-          title: fill(t('planTitle'), { action: t('planActionSkillRevoke'), preset: preset.id }),
-          onClick: function () { actions.onPlan(preset.id, 'skill-revoke', actions.draftOf(preset.id)); }
-        }, t('planRevoke')),
-        h('button', {
-          type: 'button',
-          className: 'dcp-btn',
-          'data-action': 'skill-catalog',
-          title: fill(t('planTitle'), { action: t('planActionSkillCatalog'), preset: preset.id }),
-          onClick: function () { actions.onPlan(preset.id, 'skill-catalog', actions.draftOf(preset.id)); }
-        }, t('planCatalog'))
-      ]);
+        className: 'dcp-planLink',
+        'data-action': 'open-plan',
+        'data-plan-open': String(preset.id),
+        title: fill(t('planOpenHint'), { action: t(PLAN_ACTION_KEYS[action]), preset: preset.id }),
+        onClick: function () { actions.onOpen(preset.id); }
+      }, t('planOpen'));
     }
 
     function table(model, t, servers, actions) {
@@ -718,8 +706,8 @@ function injectStyle() {
             return h('tr', { key: preset.id || String(index), 'data-preset': preset.id }, [
               presetCell(preset, t),
               cell(t('colTools'), toolsValue(preset, t), 'dcp-num'),
-              cell(t('colSkills'), skillsValue(preset, t).concat(skillsActions(preset, t, actions)), 'dcp-num'),
-              cell(t('colMcp'), mcpValue(preset, t, servers).concat(mcpActions(preset, t, actions)))
+              cell(t('colSkills'), skillsValue(preset, t), 'dcp-num'),
+              cell(t('colMcp'), mcpValue(preset, t, servers).concat([planLink(preset, t, actions)]))
             ]);
           }))
         ])
@@ -736,6 +724,93 @@ function injectStyle() {
           h('span', { className: 'dcp-code' }, String(error.stderr))
         ]) : null,
         h('button', { type: 'button', className: 'dcp-btn', onClick: onRetry }, t('retry'))
+      ]);
+    }
+
+    /**
+     * The action choices of one preset, in the order the block offers them.
+     *
+     * The MCP entry is always the *opposite* of the state the table shows, so the
+     * reader never picks a no-op by accident: a hidden preset offers "открыть",
+     * everything else offers "закрыть".
+     * @param preset - screen row, or `null` when the preset is unknown.
+     * @returns `[{value, label, needsValue}]`.
+     */
+    function planActionOptions(preset) {
+      var mcp = mcpPlanAction(preset || {});
+      return [
+        { value: mcp, label: mcp === 'mcp-hidden' ? 'planMcpHide' : 'planMcpShow', needsValue: false },
+        { value: 'skill-catalog', label: 'planCatalog', needsValue: true },
+        { value: 'skill-grant', label: 'planGrant', needsValue: true },
+        { value: 'skill-revoke', label: 'planRevoke', needsValue: true }
+      ];
+    }
+
+    /**
+     * The control strip of the plan block: preset, action, value, build.
+     *
+     * The controls are plain nodes with `data-` hooks; the component owns the
+     * draft state, the block only renders it. Nothing here builds an argv: the
+     * block sends `(preset, action, value)` and the Host decides the rest.
+     * @param draft - `{preset, action, value}`.
+     * @param presets - screen rows, for the preset selector.
+     * @param t - translator.
+     * @param handlers - `{onSelectPreset, onSelectAction, onValue, onBuild}`.
+     * @returns the strip node.
+     */
+    function planControls(draft, presets, t, handlers) {
+      var list = Array.isArray(presets) ? presets : [];
+      var current = list.filter(function (row) { return row && row.id === draft.preset; })[0] || null;
+      var options = planActionOptions(current);
+      var chosen = options.filter(function (option) { return option.value === draft.action; })[0] || options[0];
+      return h('div', { className: 'dcp-planCtl' }, [
+        h('label', { className: 'dcp-planCtlItem' }, [
+          h('span', { className: 'dcp-planCtlLabel' }, t('planPresetLabel')),
+          h('select', {
+            className: 'dcp-select',
+            'data-plan-select': 'preset',
+            value: draft.preset,
+            onChange: function (event) {
+              handlers.onSelectPreset(event && event.target ? event.target.value : draft.preset);
+            }
+          }, list.map(function (row) {
+            return h('option', { key: String(row.id), value: String(row.id), selected: row.id === draft.preset }, String(row.id));
+          }))
+        ]),
+        h('label', { className: 'dcp-planCtlItem' }, [
+          h('span', { className: 'dcp-planCtlLabel' }, t('planActionLabel')),
+          h('select', {
+            className: 'dcp-select',
+            'data-plan-select': 'action',
+            value: chosen.value,
+            onChange: function (event) {
+              handlers.onSelectAction(event && event.target ? event.target.value : chosen.value);
+            }
+          }, options.map(function (option) {
+            return h('option', { key: option.value, value: option.value, selected: option.value === chosen.value }, t(option.label));
+          }))
+        ]),
+        chosen.needsValue
+          ? h('label', { className: 'dcp-planCtlItem dcp-planCtlWide' }, [
+              h('span', { className: 'dcp-planCtlLabel' }, t('planValueLabel')),
+              h('input', {
+                type: 'text',
+                className: 'dcp-input',
+                'data-plan-input': 'value',
+                placeholder: t(chosen.value === 'skill-catalog' ? 'planValueDir' : 'skillName'),
+                value: draft.value,
+                onChange: function (event) {
+                  handlers.onValue(event && event.target ? event.target.value : draft.value);
+                }
+              })
+            ])
+          : null,
+        h('button', {
+          type: 'button',
+          className: 'dcp-btn dcp-planBuild',
+          'data-action': 'build-plan',
+          onClick: function () { handlers.onBuild(draft); }
+        }, t('planBuild'))
       ]);
     }
 
@@ -758,6 +833,8 @@ function injectStyle() {
     function planPanel(planState, t, handlers) {
       if (!planState || planState.phase === 'idle' || planState.phase === undefined) return null;
       var request = planState.request || {};
+      var draft = planState.draft || { preset: request.preset || '', action: request.action || '', value: request.value || '' };
+      var ctl = planControls(draft, handlers.presets, t, handlers);
       var actionKey = PLAN_ACTION_KEYS[request.action] || '';
       var title = fill(t('planTitle'), {
         action: actionKey ? t(actionKey) : String(request.action || ''),
@@ -767,6 +844,7 @@ function injectStyle() {
       if (planState.phase === 'loading') {
         return h('div', { className: 'dcp-plan', 'data-plan': 'loading' }, [
           h('div', { className: 'dcp-planHead' }, h('h3', { className: 'dcp-planTitle' }, title)),
+          ctl,
           h('p', { className: 'dcp-sub' }, t('planLoading'))
         ]);
       }
@@ -774,6 +852,7 @@ function injectStyle() {
       if (planState.phase === 'error') {
         return h('div', { className: 'dcp-plan', 'data-plan': 'error' }, [
           h('div', { className: 'dcp-planHead' }, h('h3', { className: 'dcp-planTitle' }, title)),
+          ctl,
           errorBlock(planState.error || {}, t, handlers.onRetry || function () {})
         ]);
       }
@@ -875,7 +954,11 @@ function injectStyle() {
           : null
       ]);
 
-      return h('div', { className: 'dcp-plan', 'data-plan': idempotent ? 'empty' : 'ready', 'data-preset': target.preset || request.preset || '' }, [head].concat(body).concat([foot]));
+      return h('div', {
+        className: 'dcp-plan',
+        'data-plan': idempotent ? 'empty' : 'ready',
+        'data-preset': target.preset || request.preset || ''
+      }, [head, ctl].concat(body).concat([foot]));
     }
 
     /**
@@ -900,6 +983,11 @@ function injectStyle() {
         onCopy: handlers.onCopy || function () {},
         onToggleDiff: handlers.onToggleDiff || function () {},
         onRetry: onRetry,
+        onSelectPreset: handlers.onSelectPreset || function () {},
+        onSelectAction: handlers.onSelectAction || function () {},
+        onValue: handlers.onValue || function () {},
+        onBuild: handlers.onBuild || function () {},
+        presets: state && state.model && Array.isArray(state.model.presets) ? state.model.presets : [],
         expanded: handlers.expanded === true,
         copied: handlers.copied === true
       };
@@ -956,15 +1044,39 @@ function injectStyle() {
       var planHook = React.useState({ phase: 'idle', request: null, report: null, error: null });
       var planState = planHook[0];
       var setPlanState = planHook[1];
-      var draftsHook = React.useState({});
-      var drafts = draftsHook[0];
-      var setDrafts = draftsHook[1];
+      // The block's own form: which preset, which action, which value. It is
+      // separate from the answer, so a reader can retarget the plan without
+      // losing the one already shown.
+      var draftHook = React.useState(null);
+      var draft = draftHook[0];
+      var setDraft = draftHook[1];
       var diffHook = React.useState(false);
       var diffExpanded = diffHook[0];
       var setDiffExpanded = diffHook[1];
       var copiedHook = React.useState(false);
       var copied = copiedHook[0];
       var setCopied = copiedHook[1];
+
+      /** The rows the plan block offers, in the order the table shows them. */
+      function planPresets() {
+        return state && state.model && Array.isArray(state.model.presets) ? state.model.presets : [];
+      }
+
+      /** The action a row suggests: the opposite of what its cell shows. */
+      function suggestedAction(presetId) {
+        var row = planPresets().filter(function (item) { return item && item.id === presetId; })[0] || null;
+        return mcpPlanAction(row || {});
+      }
+
+      /**
+       * Open the plan block for one preset and immediately build the plan it
+       * suggests, so a click on the row is the whole gesture.
+       */
+      function openPlan(presetId) {
+        var next = { preset: String(presetId), action: suggestedAction(presetId), value: '' };
+        setDraft(next);
+        requestPlan(next.preset, next.action, next.value);
+      }
 
       /** Ask the Host for one plan and show whatever it answers. */
       function requestPlan(preset, action, value) {
@@ -1074,7 +1186,14 @@ function injectStyle() {
         return function () { alive = false; };
       }, [bump]);
 
-      var viewState = { phase: state.phase, model: state.model, error: state.error, plan: planState };
+      var viewState = {
+        phase: state.phase,
+        model: state.model,
+        error: state.error,
+        plan: planState === null
+          ? null
+          : Object.assign({}, planState, { draft: draft || planState.draft || null })
+      };
       return h('div', { className: 'dcp', 'data-section': SECTION_ID },
         content(viewState, t, function () {
           setState({ phase: 'loading', model: null, error: null });
@@ -1088,15 +1207,35 @@ function injectStyle() {
             setLayout(function (current) { return current === next ? current : next; });
           }
         }, {
-          onPlan: requestPlan,
-          onDraft: function (preset, value) {
-            setDrafts(function (current) {
-              var next = Object.assign({}, current);
-              next[preset] = value;
-              return next;
+          onOpen: openPlan,
+          onSelectPreset: function (presetId) {
+            setDraft(function (current) {
+              var base = current || { preset: '', action: '', value: '' };
+              var keep = /^skill-/u.test(base.action);
+              return {
+                preset: String(presetId),
+                action: keep ? base.action : suggestedAction(presetId),
+                value: keep ? base.value : ''
+              };
             });
           },
-          draftOf: function (preset) { return drafts[preset] || ''; },
+          onSelectAction: function (action) {
+            setDraft(function (current) {
+              var base = current || { preset: '', action: '', value: '' };
+              return { preset: base.preset, action: String(action), value: /^skill-/u.test(action) ? base.value : '' };
+            });
+          },
+          onValue: function (value) {
+            setDraft(function (current) {
+              var base = current || { preset: '', action: '', value: '' };
+              return { preset: base.preset, action: base.action, value: String(value) };
+            });
+          },
+          onBuild: function (form) {
+            if (!form) return;
+            setDraft(form);
+            requestPlan(form.preset, form.action, form.value);
+          },
           onCopy: copyCommand,
           onToggleDiff: function () { setDiffExpanded(function (value) { return value !== true; }); },
           expanded: diffExpanded,
@@ -1158,6 +1297,9 @@ function injectStyle() {
     if (props['data-plan-warnings']) attrs.push('[data-plan-warnings=' + props['data-plan-warnings'] + ']');
     if (props['data-plan-disk']) attrs.push('[data-plan-disk=' + props['data-plan-disk'] + ']');
     if (props['data-skill-input']) attrs.push('[data-skill-input=' + props['data-skill-input'] + ']');
+    if (props['data-plan-select']) attrs.push('[data-plan-select=' + props['data-plan-select'] + ']');
+    if (props['data-plan-open']) attrs.push('[data-plan-open=' + props['data-plan-open'] + ']');
+    if (props['data-plan-input']) attrs.push('[data-plan-input=' + props['data-plan-input'] + ']');
     if (typeof props.value === 'string') attrs.push('[value=' + props.value + ']');
     var line = pad + '<' + type + attrs.join('') + '>\n';
     var kids = props.children;

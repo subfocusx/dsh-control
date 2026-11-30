@@ -336,10 +336,17 @@ test('the section renders the plan block under the table', () => {
     }),
   );
   assert.match(text, /dcp-table/);
-  assert.match(text, /План: закрыть доступ/, 'the row carries a plan button');
-  assert.match(text, /\[data-action=skill-grant\]/);
-  assert.match(text, /\[data-skill-input=chief\]/);
+  const link = text.split('\n').find((line) => line.includes('dcp-planLink'));
+  assert.ok(link !== undefined, 'the row carries one compact link');
+  assert.match(link, /\[data-plan-open=chief\]/);
+  assert.match(link, /\[data-action=open-plan\]/);
+  assert.equal((text.match(/data-action=open-plan/g) ?? []).length, 1, 'exactly one link per row');
+  assert.doesNotMatch(text, /data-skill-input/, 'no inputs in the rows');
+  assert.doesNotMatch(text, /data-action=skill-grant/, 'no skill buttons in the rows');
   assert.match(text, /План: закрыть MCP для chief/, 'and the plan block is below');
+  assert.match(text, /\[data-plan-select=preset\]/, 'the block owns the preset selector');
+  assert.match(text, /\[data-plan-select=action\]/, 'and the action selector');
+  assert.match(text, /\[data-action=build-plan\]/, 'and the build button');
   assert.equal(text.indexOf('dcp-table') < text.indexOf('dcp-plan'), true);
 });
 
@@ -361,5 +368,6 @@ test('without a plan the section draws no plan block at all', () => {
   const text = Capabilities.serializeTree(
     component.content({ phase: 'ready', model, error: null }, t, () => {}, 'cards', null),
   );
-  assert.doesNotMatch(text, /dcp-plan/);
+  assert.doesNotMatch(text, /data-action=open-plan[\s\S]*dcp-planCtl/u, 'no plan block before the first plan');
+  assert.doesNotMatch(text, /dcp-planCtl/, 'no controls before the first plan');
 });

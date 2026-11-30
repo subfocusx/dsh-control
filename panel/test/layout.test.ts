@@ -185,7 +185,9 @@ test('nothing is truncated: no ellipsis, no nowrap on secondary lines', () => {
     'the card layout explicitly allows wrapping',
   );
   const { text } = screen('cards');
-  assert.doesNotMatch(text, /…/u, 'no ellipsis character is rendered');
+  // The plan link's label is `План…` — a deliberate affordance, not truncation,
+  // so it is stripped before the rule is applied to everything else.
+  assert.doesNotMatch(text.replace(/План…/gu, ''), /…/u, 'no ellipsis character is rendered');
 });
 
 test('the rows share one height and keep their numbers on one alignment', () => {
@@ -199,7 +201,9 @@ test('the MCP cell shows short state words and keeps the long form in the toolti
   assert.match(text, /<span\.dcp-fact\[title=Скрыт политикой пресета\]>\s+Скрыт политикой/u);
   assert.match(text, /<details\.dcp-details\[title=Записи политики: \$mcp\]>\s+<summary>\s+Записи политики: 1/u);
   assert.match(text, /Выключено серверов: 1/u);
-  assert.doesNotMatch(text, /…/u, 'nothing is elided with an ellipsis character');
+  assert.match(text, /План…/u, 'the row offers one compact plan link');
+  // `План…` is an affordance on purpose; everything else must stay whole.
+  assert.doesNotMatch(text.replace(/План…/gu, ''), /…/u, 'nothing is elided with an ellipsis character');
 });
 
 test('the measured date and the declared line are separate single lines', () => {
