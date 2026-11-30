@@ -1,0 +1,114 @@
+# dsh-control-panel
+
+Read-only `Capabilities` section for the DSH Web GUI: one table that shows, for
+every agent preset, what the configuration declares and what the last real
+measurement saw.
+
+The section is registered from the client bundle at `settings.section`, id
+`capabilities`, order `30` — right after `Agent presets` (`order: 20`). The label
+is `Capabilities` in English and `Возможности` in Russian.
+
+## What the screen shows
+
+| Preset | Tools | Skills | MCP |
+| --- | --- | --- | --- |
+| `researcher` | measured number, "Измерено · date", plus the declared tool rows | measured skill count plus the declared pool | one of the four agreed states |
+
+Rules the screen keeps:
+
+- **declared and measured never mix.** A measured number is always labelled
+  `Измерено` / `Measured` and always carries the date of the measurement; without
+  a measurement the cell says `Нет замера` / `No measurement`, and the declared
+  value sits beside it under `Конфигурация` / `Configuration`;
+- **no model column.** A preset's model is not a preset field in the engine — it
+  lives in `agentOptions` of `tool-subagent` rows — so it is not part of this
+  overview;
+- **MCP states** are `Скрыт политикой пресета` (only when the preset's
+  `tool-visibility` policy denies `$mcp`), `Выключен глобально` (every declared
+  server is switched off), `Доступен` (a measurement actually saw MCP tools) and
+  `Не проверено` (anything else). Long lists are one tap away in `<details>`, and
+  the state word is never truncated;
+- **nothing is written.** The panel has no write path: it runs
+  `dsh-control check --format json` and renders the answer.
+
+## Data path
+
+```
+client/client.js  ──ctx.remote.dshControl.overview()──▶  src/remote.ts
+                                                          │ src/cli-bridge.ts
+                                                          ▼
+                                            node <repo>/src/cli.ts check --format json
+                                                          │
+                                            src/view.ts  ──▶ screen model
+```
+
+- `src/cli-bridge.ts` spawns the CLI with an argv array (no shell), enforces a
+  30 s timeout, and allows exactly one command: `check`. A non-zero exit, a
+  timeout or unparsable JSON is an error carrying the code, the CLI's stderr and
+  the command that ran — never an empty success;
+- the CLI path comes from `DSH_CONTROL_CLI`, else `<repo>/src/cli.ts` next to
+  this package; a missing CLI is a named error, not an empty table;
+- `src/view.ts` is a pure mapper from the report to the screen model, including
+  the only verdict the panel draws (`mcpAvailability`);
+- the journal is `evidence/measured-latest.json` by default; a preset the journal
+  does not mention is `Нет замера`, never `0`.
+
+## Files
+
+| Path | Role |
+| --- | --- |
+| `src/remote.ts` | host half: `DshControlService` (`@Remote('overview')`) |
+| `src/cli-bridge.ts` | the only process the panel starts |
+| `src/view.ts` | report → screen model mapper |
+| `client/client.js` | browser bundle: settings section, locales, markup |
+| `client/index.js` | Node-side entry re-exporting the same markup functions |
+| `cordis.patch.yml` | one loader row (`dsh-control-panel`) |
+
+`@Remote('overview')` is applied programmatically in `src/remote.ts`
+(`markRemoteEndpoint`) instead of by decorator syntax: the package has no build
+step and Node strips types but does not implement decorators. The call is the
+protocol's own decorator with a standard method-decorator context, so the marker
+is identical to the one the shipped packages produce.
+
+## Как проверять после установки
+
+Установка и активация в профиль — отдельный шаг; этот раздел описывает, что
+смотреть, когда пакет уже стоит в профиле и сервис поднят.
+
+1. **Раздел на месте.** Откройте Settings (шестерёнка у аккаунта в сайдбаре).
+   В списке разделов `Capabilities` / «Возможности» стоит **сразу после
+   `Agent presets`**, не в конце списка: это `order: 30` против `order: 20` у
+   пресетов. При активной русской локали подпись в навигации — «Возможности»,
+   заголовок раздела — тоже «Возможности», под ним строка «Обзор конфигурации и
+   последних замеров» и бейдж `Read-only`.
+2. **Таблица.** Четыре колонки: `Пресет | Инструменты | Скиллы | MCP`, пять
+   строк (`researcher`, `coder`, `analyst`, `tester`, `chief`). У каждого
+   измеренного числа — пометка «Измерено» и дата замера; рядом строка
+   «Конфигурация: …» с объявленным значением из конфига.
+3. **Адаптив.** Сузьте окно (или панель DevTools) до ширины меньше 560 px:
+   заголовок таблицы исчезает, каждая строка превращается в вертикальную
+   карточку, а подписи колонок (`Пресет`, `Инструменты`, `Скиллы`, `MCP`)
+   встают слева от значений. Горизонтального скролла и обрезанных подписей
+   состояний быть не должно: длинные списки (политика, выключенные серверы)
+   раскрываются в `<details>`, а слово состояния целиком видно всегда.
+4. **Состояние «нет замера».** Уберите журнал (`mv evidence/measured-latest.json
+   /tmp/`) и перезагрузите раздел кнопкой «Повторить» или перезаходом в Settings:
+   в ячейках инструментов и скиллов появится «Нет замера» (по два на строку), а
+   не нули; в MCP — «Не проверено». Верните файл на место — числа вернутся.
+5. **Состояние «ошибка».** Сломайте путь к CLI: запустите хост с
+   `DSH_CONTROL_CLI=/nonexistent/cli.ts` (или уберите `src/cli.ts` из
+   репозитория). Вместо таблицы должен появиться блок диагностики: `Проверка не
+   удалась: cli-not-found`, текст ошибки, `Команда: …` и кнопка «Повторить».
+   Пустой таблицы при ошибке быть не должно.
+6. **HMR.** Поменяйте любой видимый текст в `client/client.js` (например,
+   строку `subtitle` в `UI_ru`) и дождитесь перезагрузки бандла: раздел
+   обновляется **без перезагрузки страницы** — за это отвечает поллинг
+   артефакта (500 мс) плюс SSE. Если текст не обновился, перезагрузите страницу
+   один раз и проверьте снова; если и после этого старое — скажите об этом в
+   отчёте: значит, HMR не подхватил бандл, и нужна перезагрузка страницы.
+
+## Tests
+
+```
+node --test            # from this directory
+```

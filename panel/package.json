@@ -1,0 +1,57 @@
+{
+  "name": "dsh-control-panel",
+  "version": "0.1.0",
+  "description": "Read-only Capabilities section for the DSH Web GUI: declared capabilities of every agent preset next to the last measured session header",
+  "license": "MIT",
+  "type": "module",
+  "main": "./src/remote.ts",
+  "types": "./src/remote.ts",
+  "exports": {
+    ".": {
+      "types": "./src/remote.ts",
+      "default": "./src/remote.ts"
+    },
+    "./client": "./client/client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src",
+    "client",
+    "cordis.patch.yml",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.18",
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "inject": [],
+      "platform": "web"
+    }
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "capabilities",
+    "settings",
+    "panel",
+    "read-only"
+  ],
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.1 <0.3.0-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-typert-protocol": {
+      "optional": false
+    }
+  }
+}

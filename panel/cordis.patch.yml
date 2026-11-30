@@ -1,0 +1,17 @@
+# dsh-control-panel profile patch layer — insert one loader entry for the
+# package. The host half registers a single read-only Remote (`dshControl`) and
+# the browser half is picked up by dsh-client-modules through the package's
+# dsh.client declaration, exactly like the shipped ui-* packages.
+#
+# The section itself is registered from the client bundle (settings.section,
+# id `capabilities`, order 30 — right after "Agent presets"), so this patch has
+# nothing to configure and no policy to carry. The panel writes nothing: the
+# only writer of the profile stays `dsh-control`.
+#
+# HOW TO OVERRIDE
+# A profile patch row naming the same id replaces this entry's `config` wholesale
+# (the loader assigns the field, it does not deep-merge). Nothing here needs
+# overriding today; the row exists so the plugin can be mounted at all.
+- insert:
+    - id: dsh-control-panel
+      name: 'dsh-control-panel'

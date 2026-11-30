@@ -22,6 +22,8 @@ bundle-патчи → profiles/<p>/cordis.patch.yml → $DSH_HOME/cordis.patch.y
 4. **Инструменты.** Перечень строк `@deepseek-ai/dsh-tool-*` в пресете, флаги `tool-fs` (`read`/`write`/`edit`), `tool-web.fetch`, строки `dsh-mcp-client`, наличие `restrict`.
 5. **Модель.** `agentOptions` строк `@deepseek-ai/dsh-tool-subagent` (`agentPreset`, `allowedAgentPresets`) для пресета, которого спавнят; если пресет ничего не спавнит и он выбран по умолчанию — модель берётся из строки `agent-default-model` с пометкой `origin`.
 6. **Изоляция.** Группы с `isolate`: ключи изоляции и строки внутри.
+7. **MCP (факты, не вердикт).** `mcp.policy` — `deny` политики `tool-visibility` этого пресета (`denyAllMcp` = в списке есть `$mcp`); `mcp.servers` — серверы из `mcp-manager.config.servers.<name>` (`enabled` по умолчанию, `enabled: false` — в `disabled`). Подпись для интерфейса здесь не вычисляется: `check` отдаёт факты, решение о статусе принимает панель.
+8. **Замер (`measured`).** Последний живой замер пресета из журнала: `{tools, mcp, tokens, skills, sections, generatedAt, source}` или `null`, если записи нет. Числа не считаются и не подставляются: без журнала — `measured: null`, а не нули. Путь журнала и его дата — в `meta.ledger`. Значения `tools.count` при этом остаются `null`: MCP-блок не превращается в число инструментов.
 
 ## Пример реального вывода
 
@@ -367,7 +369,8 @@ npm run selfcheck
 | `--i-know` | разрешить запись в живой профиль (по умолчанию отказ) |
 | `--last` | `rollback`: последний бэкап; `diff`: последний бэкап |
 | `--to <file>` | `rollback`: конкретный файл бэкапа |
-| `--preset <id>` | `mask skills`: пресет, для которого строится маска |
+| `--preset <id>` | `check`: отчёт только по этому пресету (неизвестный id — код 2); `mask skills`: пресет, для которого строится маска |
+| `--ledger <path>` | `check`: журнал замеров; по умолчанию `<repo>/evidence/measured-latest.json`, если файл есть. Отсутствие файла — не ошибка (`measured: null`), битый файл — предупреждение и `measured: null` |
 | `--allow <a,b,c>` | `mask skills`: разрешённые имена скиллов, остальные скрываются |
 | `--allow-none` | `mask skills`: скрыть всё (пустой allow) — требуется явно |
 | `--apply` | `mask skills`: записать заглушки и правку `customSkillDirs` |
@@ -431,6 +434,22 @@ npm run selfcheck
         "restrict": null,
         "count": null
       },
+      "mcp": {
+        "policy": { "denyAllMcp": true, "raw": ["$mcp"] },
+        "servers": {
+          "enabled": ["bitwarden", "google-ads", "google-analytics", "google-drive", "google-tag-manager"],
+          "disabled": ["cloudflare"]
+        }
+      },
+      "measured": {
+        "tools": 74,
+        "mcp": 0,
+        "tokens": 14626,
+        "skills": 2,
+        "sections": { "mcpResourceServers": false },
+        "generatedAt": "2026-11-30T14:41:34.806Z",
+        "source": { "kind": "session-header", "method": "первый request/header в session.v4.jsonl.zstd", "host": "live dsh.service" }
+      },
       "isolation": [],
       "enforcement": { "tools": "declared", "skills": "visible" },
       "notes": []
@@ -438,10 +457,29 @@ npm run selfcheck
   ],
   "meta": {
     "readOnly": true,
+    "ledger": {
+      "path": "/home/sfx/work/code/dsh-control-b/evidence/measured-latest.json",
+      "generatedAt": "2026-11-30T14:41:34.806Z"
+    },
     "notes": ["source=composed: дерево получено из --dump-config движка на зеркале профиля; !!js не вычислялся"]
   }
 }
 ```
+
+## Панель `Capabilities` (пакет `panel/`)
+
+Первый срез панели живёт в `panel/` — отдельный пакет `dsh-control-panel`, который
+ставится в профиль отдельным шагом. Он ничего не пишет: единственный путь данных —
+`node src/cli.ts check --format json` через мост панели, поэтому единственным
+писателем конфигурации остаётся CLI.
+
+Раздел регистрируется из клиентского бандла: `settings.section`, `id: capabilities`,
+`order: 30` (сразу после `Agent presets` с `order: 20`), подпись `Capabilities` /
+`Возможности`. Показывается обзор: `Пресет | Инструменты | Скиллы | MCP`, где
+измеренное число всегда подписано `Измерено` и датой (или `Нет замера`), а
+объявленное из конфига стоит рядом с пометкой `Конфигурация`. Модель пресета в
+обзор не выводится: в движке модель не поле пресета, она живёт в `agentOptions`
+строк `tool-subagent`. Кнопки «План изменений» в первом срезе нет.
 
 ## Read-only гарантия
 
