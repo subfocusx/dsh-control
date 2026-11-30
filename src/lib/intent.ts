@@ -36,6 +36,7 @@ export class IntentError extends Error {
 const OP_NAMES = [
   'setPresetSkillDirs',
   'addPresetPluginRow',
+  'addTopLevelPluginRow',
   'setPresetRowConfigField',
   'removePresetPluginRow',
   'setSubagentAgentOption',
@@ -129,6 +130,31 @@ function parseOp(raw: unknown, index: number, problems: string[]): WriteOp | nul
       return {
         op: opName,
         preset: preset as string,
+        row: row as Record<string, unknown>,
+        ...(position === undefined ? {} : { position: position as number }),
+      };
+    }
+    case 'addTopLevelPluginRow': {
+      rejectUnknownKeys(raw, ['op', 'row', 'position'], prefix, problems);
+      const row = raw['row'];
+      if (!isRecord(row)) {
+        problems.push(`${prefix}: поле "row" должно быть объектом`);
+      } else {
+        if (!isNonEmptyString(row['id'])) problems.push(`${prefix}: row.id должен быть непустой строкой`);
+        if (row['name'] !== undefined && !isNonEmptyString(row['name'])) {
+          problems.push(`${prefix}: row.name должен быть непустой строкой, если задан`);
+        }
+        if (row['config'] !== undefined && !isRecord(row['config'])) {
+          problems.push(`${prefix}: row.config должен быть объектом`);
+        }
+      }
+      const position = raw['position'];
+      if (position !== undefined && (!Number.isInteger(position) || (position as number) < 0)) {
+        problems.push(`${prefix}: position должен быть целым неотрицательным числом`);
+      }
+      if (problems.length > before) return null;
+      return {
+        op: opName,
         row: row as Record<string, unknown>,
         ...(position === undefined ? {} : { position: position as number }),
       };

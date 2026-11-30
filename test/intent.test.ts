@@ -10,6 +10,7 @@ const VALID = {
   ops: [
     { op: 'setPresetSkillDirs', preset: 'researcher', dirs: ['/a', '/b'] },
     { op: 'addPresetPluginRow', preset: 'coder', row: { id: 'tool-x', name: '@x/tool-x' }, position: 1 },
+    { op: 'addTopLevelPluginRow', row: { id: 'tool-visibility', name: 'dsh-tool-visibility' }, position: 0 },
     { op: 'setPresetRowConfigField', preset: 'coder', row: 'tool-x', path: 'config.a.b', value: 3 },
     { op: 'removePresetPluginRow', preset: 'coder', row: 'tool-x' },
     {
@@ -34,12 +35,18 @@ function problemsOf(value: unknown): string[] {
 
 test('a complete intent parses into typed operations', () => {
   const ops = parseIntentValue(VALID);
-  assert.equal(ops.length, 5);
+  assert.equal(ops.length, 6);
   assert.deepEqual(ops[0], { op: 'setPresetSkillDirs', preset: 'researcher', dirs: ['/a', '/b'] });
-  assert.deepEqual(ops[3], { op: 'removePresetPluginRow', preset: 'coder', row: 'tool-x' });
+  assert.deepEqual(ops[2], {
+    op: 'addTopLevelPluginRow',
+    row: { id: 'tool-visibility', name: 'dsh-tool-visibility' },
+    position: 0,
+  });
+  assert.deepEqual(ops[4], { op: 'removePresetPluginRow', preset: 'coder', row: 'tool-x' });
   assert.deepEqual(INTENT_OPS, [
     'setPresetSkillDirs',
     'addPresetPluginRow',
+    'addTopLevelPluginRow',
     'setPresetRowConfigField',
     'removePresetPluginRow',
     'setSubagentAgentOption',
@@ -92,6 +99,25 @@ test('addPresetPluginRow requires id, name and a valid position', () => {
   );
 });
 
+test('addTopLevelPluginRow requires an id and validates the position', () => {
+  assert.match(
+    problemsOf({ ops: [{ op: 'addTopLevelPluginRow', row: { name: 'n' } }] }).join('\n'),
+    /row\.id должен быть непустой строкой/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'addTopLevelPluginRow', row: { id: 'i' }, position: 1.5 }] }).join('\n'),
+    /position должен быть целым неотрицательным числом/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'addTopLevelPluginRow', row: { id: 'i' }, extra: 1 }] }).join('\n'),
+    /неизвестное поле "extra"/,
+  );
+  // A row without a name is a pure config override and is accepted.
+  assert.deepEqual(parseIntentValue({ ops: [{ op: 'addTopLevelPluginRow', row: { id: 'i' } }] }), [
+    { op: 'addTopLevelPluginRow', row: { id: 'i' } },
+  ]);
+});
+
 test('setPresetRowConfigField requires a path and a value', () => {
   assert.match(
     problemsOf({ ops: [{ op: 'setPresetRowConfigField', preset: 'r', row: 'x', path: 'a', value: 1 }] }).join('\n'),
@@ -138,7 +164,7 @@ test('loadIntent reads a file and explains JSON syntax errors', () => {
   fs.writeFileSync(good, JSON.stringify(VALID), 'utf8');
   fs.writeFileSync(bad, '{"ops": [', 'utf8');
   try {
-    assert.equal(loadIntent(good).length, 5);
+    assert.equal(loadIntent(good).length, 6);
     assert.throws(() => loadIntent(bad), (error: unknown) => {
       assert.ok(error instanceof IntentError);
       assert.match(error.message, /не является корректным JSON/);

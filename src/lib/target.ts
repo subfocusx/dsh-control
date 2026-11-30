@@ -41,6 +41,42 @@ function isDirectory(candidate: string): boolean {
   }
 }
 
+/**
+ * Resolve a **read-only** target: the live profile by default, or an explicit
+ * copy.
+ *
+ * `plan` never writes, so it does not need the copy-only guard; `apply` and
+ * `rollback` keep using {@link resolveWriteTarget} and still refuse the live
+ * profile without `--i-know`.
+ *
+ * @throws {TargetError} when the directory is missing or carries no patch.
+ */
+export function resolveReadTarget(options: {
+  profile: string;
+  env?: Env;
+  targetCopy: string | null;
+}): WriteTarget {
+  const env = options.env ?? process.env;
+  const liveDir = resolveProfileDir(options.profile, env);
+  const explicit = options.targetCopy !== null && options.targetCopy.trim().length > 0;
+  const dir = explicit ? path.resolve(options.targetCopy as string) : liveDir;
+
+  if (!isDirectory(dir)) {
+    throw new TargetError(
+      'TARGET_NOT_A_DIRECTORY',
+      explicit ? `--target-copy не каталог: ${dir}` : `профиль не найден: ${dir}`,
+    );
+  }
+
+  const patchPath = path.join(dir, PATCH_FILENAME);
+  if (!fs.existsSync(patchPath)) {
+    throw new TargetError('TARGET_PATCH_MISSING', `в ${dir} нет ${PATCH_FILENAME}: это не профиль`);
+  }
+
+  const live = realpathOrResolve(dir) === realpathOrResolve(liveDir);
+  return { dir, patchPath, live, sha256: sha256File(patchPath) };
+}
+
 export type WriteTarget = {
   /** Profile directory being written (a copy unless --i-know was given). */
   dir: string;

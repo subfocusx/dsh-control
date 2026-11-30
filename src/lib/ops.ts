@@ -44,6 +44,7 @@ export const JS_TAG = 'tag:yaml.org,2002:js';
 export type WriteOp =
   | { op: 'setPresetSkillDirs'; preset: string; dirs: string[] }
   | { op: 'addPresetPluginRow'; preset: string; row: Record<string, unknown>; position?: number }
+  | { op: 'addTopLevelPluginRow'; row: Record<string, unknown>; position?: number }
   | { op: 'setPresetRowConfigField'; preset: string; row: string; path: string | string[]; value: unknown }
   | { op: 'removePresetPluginRow'; preset: string; row: string }
   | {
@@ -381,6 +382,67 @@ export function addPresetPluginRow(
   return 'applied';
 }
 
+/** Top-level entry list of a patch document. */
+function topLevelEntries(doc: Document): YAMLSeq {
+  const seq = asSeq(doc.contents);
+  if (seq === null) {
+    throw new OpError('PATCH_NOT_A_LIST', 'верхний уровень патча должен быть массивом строк плагинов');
+  }
+  return seq;
+}
+
+/**
+ * Find a top-level row by id, whether it is written as a bare entry
+ * (`- id: x`) or inside an `insert:` list (`- insert: [{ id: x }]`).
+ *
+ * Both spellings mount the same row in the loader, so both count as "already
+ * there": a second deployment must not append a duplicate under a different
+ * spelling.
+ */
+function topLevelRowById(entries: YAMLSeq, rowId: string): YAMLMap | null {
+  for (const item of entries.items) {
+    const map = asMap(item);
+    if (map === null) continue;
+    if (stringValue(map.get('id')) === rowId) return map;
+    const insert = asSeq(map.get('insert'));
+    if (insert === null) continue;
+    for (const child of insert.items) {
+      const childMap = asMap(child);
+      if (childMap !== null && stringValue(childMap.get('id')) === rowId) return childMap;
+    }
+  }
+  return null;
+}
+
+/**
+ * Insert a plugin row at the top level of the patch (not inside a preset).
+ *
+ * Same discipline as {@link addPresetPluginRow}: the row is built through the
+ * Document API, so comments, blank lines, quoting and unknown fields of the rest
+ * of the file survive; an existing row with the same id and the same content is
+ * `unchanged`; a differing row is a conflict, never a silent overwrite.
+ */
+export function addTopLevelPluginRow(
+  doc: Document,
+  row: Record<string, unknown>,
+  options: { position?: number } = {},
+): OpStatus {
+  const id = stringValue(row['id']);
+  if (id === null) throw new OpError('ROW_ID_MISSING', 'у новой строки нет строкового id');
+  const entries = topLevelEntries(doc);
+
+  const existing = topLevelRowById(entries, id);
+  if (existing !== null) {
+    if (canonical(nodeValue(existing)) === canonical(row)) return 'unchanged';
+    throw new OpError(
+      'ROW_CONFLICT',
+      `строка "${id}" уже есть на верхнем уровне патча и отличается от запрошенной; перезапись не выполняется`,
+    );
+  }
+  insertRow(entries, valueToNode(doc, row), options.position);
+  return 'applied';
+}
+
 function normalisePath(path: string | string[]): string[] {
   const segments = Array.isArray(path) ? path : path.split('.');
   if (segments.length === 0 || segments.some((segment) => segment.length === 0)) {
@@ -496,6 +558,8 @@ export function describeOp(op: WriteOp): string {
       return `preset ${op.preset} / skill-filesystem.config.customSkillDirs`;
     case 'addPresetPluginRow':
       return `preset ${op.preset} / plugins += ${String(op.row['id'] ?? '?')}`;
+    case 'addTopLevelPluginRow':
+      return `top level / plugins += ${String(op.row['id'] ?? '?')}`;
     case 'setPresetRowConfigField':
       return `preset ${op.preset} / ${op.row}.config.${Array.isArray(op.path) ? op.path.join('.') : op.path}`;
     case 'removePresetPluginRow':
@@ -522,6 +586,9 @@ export function applyOpsToDocument(
           break;
         case 'addPresetPluginRow':
           status = addPresetPluginRow(doc, op.preset, op.row, op.position === undefined ? {} : { position: op.position });
+          break;
+        case 'addTopLevelPluginRow':
+          status = addTopLevelPluginRow(doc, op.row, op.position === undefined ? {} : { position: op.position });
           break;
         case 'setPresetRowConfigField':
           status = setPresetRowConfigField(doc, op.preset, op.row, op.path, op.value);

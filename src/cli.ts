@@ -18,6 +18,7 @@ import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 import { runCheck } from './commands/check.ts';
+import { runApplyDeploy, runPlanDeploy } from './commands/deploy.ts';
 import { runMaskSkills } from './commands/mask.ts';
 import { runApply, runDiff, runPlan, runRollback } from './commands/write.ts';
 import { DEFAULT_PROFILE } from './lib/paths.ts';
@@ -38,6 +39,9 @@ const USAGE = `dsh-control — управление возможностями �
 Команды:
   check      read-only диагностика профиля: пресеты, скиллы, инструменты, модель
   plan       показать диффы (файл + собранное дерево), ничего не записывая
+  plan deploy  read-only план полного деплоя маски: установка плагина, хост-строка
+             политик, маски скиллов четырёх пресетов, ожидаемый эффект и откат
+  apply deploy полный деплой по этому плану: установка пакета, гейт, бэкап, запись
   apply      план + гейт валидации + атомарная запись с бэкапом
   diff       сравнить текущий патч с последним бэкапом
   rollback   восстановить бэкап побайтово (--last или --to <file>)
@@ -46,7 +50,8 @@ const USAGE = `dsh-control — управление возможностями �
 
 Опции:
   --profile <name>     имя профиля DSH (по умолчанию: ${DEFAULT_PROFILE})
-  --target-copy <dir>  копия профиля — единственная цель записи
+  --target-copy <dir>  копия профиля — единственная цель записи (для plan deploy
+                       не нужен: план читает живой профиль и ничего не пишет)
   --intent <file>      JSON-интент для plan/apply
   --i-know             разрешить запись в живой профиль (по умолчанию отказ)
   --last               для rollback: последний бэкап; для diff: последний бэкап
@@ -68,14 +73,17 @@ const USAGE = `dsh-control — управление возможностями �
   1  ошибка выполнения (I/O)
   2  ошибка использования, интента или гейта: файл не изменён
 
-Запись по умолчанию разрешена только в копию профиля.`;
+Запись по умолчанию разрешена только в копию профиля.
+plan deploy — read-only и работает с живым профилем по умолчанию.`;
 
 export type MaskSubcommand = 'skills';
+/** Subcommands of `plan` / `apply`; null means the intent-driven base command. */
+export type PlanSubcommand = 'deploy';
 
 export type CliOptions = {
   command: Command | null;
-  /** `mask` subcommand; null for every other command. */
-  subcommand: MaskSubcommand | null;
+  /** `mask` / `plan` / `apply` subcommand; null for the base command. */
+  subcommand: MaskSubcommand | PlanSubcommand | null;
   profile: string;
   format: Format;
   intent: string | null;
@@ -231,6 +239,24 @@ export function parseArgs(argv: string[]): CliOptions {
     }
     return options;
   }
+  if (positionals.length > 0 && (positionals[0] === 'plan' || positionals[0] === 'apply')) {
+    const head = positionals[0];
+    if (positionals[1] === undefined) {
+      options.command = head;
+      return options;
+    }
+    if (positionals[1] !== 'deploy') {
+      options.error = `неизвестная подкоманда ${head}: "${positionals[1]}" (ожидается deploy)`;
+      return options;
+    }
+    if (positionals.length > 2) {
+      options.error = `лишний аргумент: "${positionals[2]}"`;
+      return options;
+    }
+    options.command = head;
+    options.subcommand = 'deploy';
+    return options;
+  }
   if (positionals.length > 1) {
     options.error = `лишний аргумент: "${positionals[1]}"`;
     return options;
@@ -294,9 +320,13 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
     case 'check':
       return runCheck({ profile: options.profile, format: options.format, env });
     case 'plan':
-      return runPlan(writeOptions);
+      return options.subcommand === 'deploy'
+        ? runPlanDeploy({ ...writeOptions, env })
+        : runPlan(writeOptions);
     case 'apply':
-      return runApply(writeOptions);
+      return options.subcommand === 'deploy'
+        ? runApplyDeploy({ ...writeOptions, env })
+        : runApply(writeOptions);
     case 'diff':
       return runDiff(writeOptions);
     case 'rollback':

@@ -344,6 +344,89 @@ test('valueToNode keeps a __js intent value as a !!js expression', () => {
   assert.deepEqual(parsed[0]?.['config'], { nested: { __js: 'ctx.some.value' }, list: [1, 'two'] });
 });
 
+test('addTopLevelPluginRow appends a host row, keeps comments and is idempotent', () => {
+  const row = {
+    id: 'tool-visibility',
+    name: 'dsh-tool-visibility',
+    config: { policies: { researcher: { deny: ['$mcp'] } } },
+  };
+  const first = applyOne({ op: 'addTopLevelPluginRow', row });
+  assert.equal(first.ok, true);
+  assert.equal(first.status, 'applied');
+  assert.match(first.text, /- id: tool-visibility\n\s+name: ["']?dsh-tool-visibility["']?/);
+  // B2: every comment of the original file survives.
+  assert.deepEqual(commentLines(first.text), commentLines(FIXTURE_TEXT));
+
+  // It is a top-level entry, not a row inside a preset: the last entry of the
+  // document is the new row and no preset gained a plugin.
+  const before = parsePlain(FIXTURE_TEXT);
+  const after = parsePlain(first.text);
+  assert.equal(after.length, before.length + 1);
+  assert.equal(after[after.length - 1]?.['id'], 'tool-visibility');
+  assert.deepEqual(after.slice(0, before.length), before);
+  assert.equal(after.some((entry) => entry['insert'] !== undefined && JSON.stringify(entry).includes('tool-visibility')), false);
+
+  const second = applyOps(first.text, [{ op: 'addTopLevelPluginRow', row }]);
+  assert.equal(second.ok, true);
+  assert.equal(second.outcomes[0]?.status, 'unchanged');
+  assert.equal(second.text, first.text);
+  assert.equal(unifiedDiff(first.text, second.text), '');
+});
+
+test('addTopLevelPluginRow inserts at the requested top-level position', () => {
+  const row = { id: 'tool-visibility', name: 'dsh-tool-visibility', config: { policies: {} } };
+  const result = applyOps(FIXTURE_TEXT, [{ op: 'addTopLevelPluginRow', row, position: 1 }]);
+  assert.equal(result.ok, true);
+  const entries = parsePlain(result.text);
+  assert.equal(entries[1]?.['id'], 'tool-visibility');
+  assert.equal(entries[0]?.['id'], 'agent-default-model');
+  assert.deepEqual(commentLines(result.text), commentLines(FIXTURE_TEXT));
+});
+
+test('addTopLevelPluginRow treats a row already declared through insert as already there', () => {
+  const row = { id: 'tool-visibility', name: 'dsh-tool-visibility', config: { policies: {} } };
+  const withInsert = `${FIXTURE_TEXT}\n# Плагин смонтирован вставкой.\n- insert:\n    - id: tool-visibility\n      name: dsh-tool-visibility\n      config:\n        policies: {}\n`;
+  const result = applyOps(withInsert, [{ op: 'addTopLevelPluginRow', row }]);
+  assert.equal(result.ok, true);
+  assert.equal(result.outcomes[0]?.status, 'unchanged');
+  assert.equal(result.text, withInsert);
+
+  // A differing config is a conflict, not a silent second row.
+  const conflict = applyOps(withInsert, [
+    { op: 'addTopLevelPluginRow', row: { ...row, config: { policies: { coder: { deny: ['$mcp'] } } } } },
+  ]);
+  assert.equal(conflict.ok, false);
+  assert.equal(conflict.outcomes[0]?.status, 'error');
+  assert.match(conflict.outcomes[0]?.message ?? '', /уже есть на верхнем уровне/);
+  assert.equal(conflict.text, withInsert);
+});
+
+test('addTopLevelPluginRow keeps unknown fields and !!js of the rest of the file', () => {
+  const row = { id: 'tool-visibility', name: 'dsh-tool-visibility' };
+  const result = applyOps(FIXTURE_TEXT, [{ op: 'addTopLevelPluginRow', row }]);
+  assert.equal(result.ok, true);
+  const parsed = normalised(result.text) as Plain[];
+  const original = normalised(FIXTURE_TEXT) as Plain[];
+  parsed.pop();
+  assert.deepEqual(parsed, original);
+  // The !!js expression is still a raw marker, never evaluated.
+  const connection = parsed.find((entry) => entry['id'] === 'connection') as Plain;
+  assert.deepEqual((connection['config'] as Plain)['trustedHosts'], { __js: 'ctx.webStartup.trustedHosts' });
+});
+
+test('addTopLevelPluginRow rejects a missing id and a non-list document', () => {
+  const noId = applyOps(FIXTURE_TEXT, [{ op: 'addTopLevelPluginRow', row: { name: 'x' } }]);
+  assert.equal(noId.ok, false);
+  assert.match(noId.outcomes[0]?.message ?? '', /строкового id/);
+  assert.equal(noId.text, FIXTURE_TEXT);
+
+  const notAList = applyOps('- id: a\n  config: {}\n...\n', []);
+  assert.equal(notAList.ok, true);
+  const bad = applyOps('just a scalar\n', [{ op: 'addTopLevelPluginRow', row: { id: 'x' } }]);
+  assert.equal(bad.ok, false);
+  assert.match(bad.outcomes[0]?.message ?? '', /массивом строк плагинов/);
+});
+
 test('OpError is exposed for callers that build their own reports', () => {
   assert.equal(new OpError('X', 'message').code, 'X');
   assert.equal(new OpError('X', 'message').name, 'OpError');
