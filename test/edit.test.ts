@@ -1,0 +1,287 @@
+/**
+ * `edit` — one batch of switches for one preset, on a profile fixture.
+ *
+ * The editor turns several things at once, so the command has to behave like a
+ * single operation: one plan, one diff, one backup, one undo. What is asserted
+ * here is exactly that, plus the semantics the screen depends on:
+ *
+ *   - `--mcp on` deletes the whole-surface mask, `--mcp off` writes `$mcp`;
+ *   - `--server <name>=off` writes only that server's pattern, and a server can
+ *     stay masked while MCP itself is open;
+ *   - `--skill <name>=off` writes a mask stub, `--skill <name>=on` removes it;
+ *   - a repeat with the same values reports `idempotent: true` and writes
+ *     nothing; a rollback restores the patch byte for byte.
+ */
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+import { buildEditPlan, nextDeny, parseToggle, parseToggleArgs, runEdit, serverPattern } from '../src/commands/edit.ts';
+import { readMcpPolicy } from '../src/lib/mcp-policy.ts';
+import { runRollback } from '../src/commands/write.ts';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, '..');
+const FIXTURE = fs.readFileSync(path.join(here, 'fixtures', 'cordis.patch.web.yml'), 'utf8');
+const fakeEngine = path.join(repo, 'test-support', 'fake-engine.mjs');
+
+const POLICY_PATCH = `${FIXTURE.trimEnd()}
+
+- id: tool-visibility
+  name: dsh-tool-visibility
+  config:
+    policies:
+      researcher:
+        deny:
+          - $mcp
+      coder:
+        deny:
+          - mcp__bitwarden__*
+`;
+
+type Home = { root: string; copy: string; patch: string; env: NodeJS.ProcessEnv; home: string };
+
+function makeHome(patchText = POLICY_PATCH, skills: string[] = []): Home {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-control-edit-'));
+  const copy = path.join(root, 'copy');
+  const home = path.join(root, 'home');
+  fs.mkdirSync(copy, { recursive: true });
+  fs.mkdirSync(path.join(home, 'skills'), { recursive: true });
+  fs.writeFileSync(
+    path.join(copy, 'package.json'),
+    JSON.stringify({ name: 'dsh-profile-web', dsh: { profile: { bundles: [] } } }, null, 2),
+    'utf8',
+  );
+  fs.writeFileSync(path.join(copy, 'cordis.patch.yml'), patchText, 'utf8');
+  for (const skill of skills) {
+    const dir = path.join(home, 'skills', skill);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${skill}\n---\n`, 'utf8');
+  }
+  return { root, copy, patch: path.join(copy, 'cordis.patch.yml'), env: { ...process.env, DSH_HOME: home, DSH_CONTROL_ENGINE: fakeEngine }, home };
+}
+
+function capture(run: () => number): { code: number; out: string; err: string } {
+  const outChunks: string[] = [];
+  const errChunks: string[] = [];
+  const outWrite = process.stdout.write.bind(process.stdout);
+  const errWrite = process.stderr.write.bind(process.stderr);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (process.stdout as any).write = (chunk: string) => { outChunks.push(String(chunk)); return true; };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (process.stderr as any).write = (chunk: string) => { errChunks.push(String(chunk)); return true; };
+  try {
+    return { code: run(), out: outChunks.join(''), err: errChunks.join('') };
+  } finally {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (process.stdout as any).write = outWrite;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (process.stderr as any).write = errWrite;
+  }
+}
+
+function options(home: Home, extra: Record<string, unknown>): Parameters<typeof runEdit>[0] {
+  return {
+    profile: 'web',
+    preset: null,
+    mcp: null,
+    servers: [],
+    skills: [],
+    targetCopy: home.copy,
+    env: home.env,
+    format: 'table',
+    ...extra,
+  } as Parameters<typeof runEdit>[0];
+}
+
+test('on and off are parsed, and both flag spellings work', () => {
+  assert.equal(parseToggle('on'), true);
+  assert.equal(parseToggle('OFF'), false);
+  assert.equal(parseToggle('maybe'), null);
+  assert.deepEqual(parseToggleArgs(['--server', 'bitwarden=off'], 1).consumed, 1);
+  const two = parseToggleArgs(['bitwarden', 'off'], 0);
+  assert.equal(two.consumed, 2);
+  assert.deepEqual('toggle' in two ? two.toggle : null, { name: 'bitwarden', value: false });
+  assert.equal('error' in parseToggleArgs(['bitwarden', 'nope'], 0), true);
+  assert.equal(serverPattern('bitwarden'), 'mcp__bitwarden__*');
+});
+
+test('the deny list is rewritten as a whole, not patched in place', () => {
+  assert.deepEqual(nextDeny(['$mcp'], { mcp: true, servers: [] }), null, 'open MCP: the key goes away');
+  assert.deepEqual(nextDeny(['$mcp'], { mcp: false, servers: [] }), ['$mcp'], 'already closed');
+  assert.deepEqual(nextDeny(null, { mcp: false, servers: [] }), ['$mcp']);
+  assert.deepEqual(nextDeny(['$mcp'], { mcp: true, servers: [{ name: 'bitwarden', value: false }] }), ['mcp__bitwarden__*']);
+  assert.deepEqual(
+    nextDeny(['mcp__bitwarden__*'], { mcp: null, servers: [{ name: 'bitwarden', value: true }] }),
+    null,
+    'the last pattern removed empties the list, so the key goes away',
+  );
+  assert.deepEqual(
+    nextDeny(['$mcp'], { mcp: false, servers: [{ name: 'bitwarden', value: true }] }),
+    ['$mcp'],
+    'a whole-surface mask wins over a per-server switch',
+  );
+});
+
+test('a plan for MCP on plus one masked server says exactly that', () => {
+  const home = makeHome();
+  try {
+    const run = capture(() => runEdit(options(home, {
+      preset: 'researcher',
+      mcp: 'on',
+      servers: [{ name: 'bitwarden', value: false }],
+      format: 'json',
+    })));
+    assert.equal(run.code, 0, run.err);
+    const report = JSON.parse(run.out) as Record<string, unknown>;
+    assert.equal(report['readOnly'], true);
+    assert.equal(report['idempotent'], false);
+    assert.deepEqual(report['mcp'], {
+      before: 'hidden',
+      after: 'available',
+      denyBefore: ['$mcp'],
+      denyAfter: ['mcp__bitwarden__*'],
+    });
+    assert.deepEqual(report['servers'], [{ name: 'bitwarden', before: false, after: false }]);
+    assert.match(String(report['diff']), /mcp__bitwarden__/);
+    assert.equal(fs.readFileSync(home.patch, 'utf8'), POLICY_PATCH, 'a plan writes nothing');
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('a plan for a skill writes a mask stub and says which file', () => {
+  const home = makeHome(POLICY_PATCH, ['alpha']);
+  try {
+    const run = capture(() => runEdit(options(home, {
+      preset: 'chief',
+      skills: [{ name: 'alpha', value: false }],
+      format: 'json',
+    })));
+    assert.equal(run.code, 0, run.err);
+    const report = JSON.parse(run.out) as Record<string, unknown>;
+    assert.deepEqual(report['skills'], [{ name: 'alpha', before: true, after: false }]);
+    const written = (report['wouldWrite'] as { files: string[]; dirs: string[] });
+    assert.ok(written.files.some((file) => file.endsWith('SKILL.md')), JSON.stringify(written));
+    assert.ok(!fs.existsSync(path.join(home.copy, 'skill-masks', 'chief', 'alpha', 'SKILL.md')), 'planning wrote the stub');
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('apply writes, a repeat is idempotent, and rollback is byte for byte', () => {
+  const home = makeHome();
+  try {
+    const before = fs.readFileSync(home.patch, 'utf8');
+    const applied = capture(() => runEdit(options(home, {
+      preset: 'researcher',
+      mcp: 'on',
+      servers: [{ name: 'bitwarden', value: false }],
+      apply: true,
+      format: 'json',
+    })));
+    assert.equal(applied.code, 0, applied.err);
+    const report = JSON.parse(applied.out) as Record<string, unknown>;
+    assert.equal(report['applied'], true);
+    assert.equal(report['idempotent'], false);
+    assert.ok(typeof report['backup'] === 'string', 'one backup for the batch');
+    const after = fs.readFileSync(home.patch, 'utf8');
+    assert.notEqual(after, before);
+    assert.deepEqual(readMcpPolicy(after, 'researcher').entry?.deny, ['mcp__bitwarden__*']);
+    assert.deepEqual(readMcpPolicy(after, 'coder').entry?.deny, ['mcp__bitwarden__*'], 'other presets untouched');
+
+    const repeat = capture(() => runEdit(options(home, {
+      preset: 'researcher',
+      mcp: 'on',
+      servers: [{ name: 'bitwarden', value: false }],
+      apply: true,
+      format: 'json',
+    })));
+    assert.equal(repeat.code, 0, repeat.err);
+    const second = JSON.parse(repeat.out) as Record<string, unknown>;
+    assert.equal(second['idempotent'], true, 'same values: nothing to do');
+    assert.equal(second['applied'], false);
+    assert.equal(second['backup'], null);
+    assert.equal(fs.readFileSync(home.patch, 'utf8'), after, 'the repeat must not touch the file');
+
+    const rolled = capture(() => runRollback({ profile: 'web', targetCopy: home.copy, env: home.env }));
+    assert.equal(rolled.code, 0, rolled.err);
+    assert.equal(fs.readFileSync(home.patch, 'utf8'), before, 'the rollback restores the original text');
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('a batch of a switch and two skills lands in one patch edit and one manifest', () => {
+  const home = makeHome(POLICY_PATCH, ['alpha', 'beta']);
+  try {
+    const applied = capture(() => runEdit(options(home, {
+      preset: 'chief',
+      skills: [{ name: 'alpha', value: false }, { name: 'beta', value: false }],
+      apply: true,
+      format: 'json',
+    })));
+    assert.equal(applied.code, 0, applied.err);
+    const report = JSON.parse(applied.out) as Record<string, unknown>;
+    assert.equal(report['backup'], null, 'no patch change: no backup needed');
+    const manifest = String(report['manifest']);
+    const record = JSON.parse(fs.readFileSync(manifest, 'utf8')) as { createdFiles: { path: string }[]; command: string };
+    assert.equal(record.command, 'edit');
+    assert.equal(record.createdFiles.length, 2, 'both stubs are recorded for undo');
+    for (const skill of ['alpha', 'beta']) {
+      assert.ok(fs.existsSync(path.join(home.copy, 'skill-masks', 'chief', skill, 'SKILL.md')), `${skill} stub`);
+    }
+
+    const undo = capture(() => runEdit(options(home, {
+      preset: 'chief',
+      skills: [{ name: 'alpha', value: true }, { name: 'beta', value: true }],
+      apply: true,
+      format: 'json',
+    })));
+    assert.equal(undo.code, 0, undo.err);
+    for (const skill of ['alpha', 'beta']) {
+      assert.ok(!fs.existsSync(path.join(home.copy, 'skill-masks', 'chief', skill, 'SKILL.md')), `${skill} stub lifted`);
+    }
+    assert.ok(!fs.existsSync(path.join(home.copy, 'skill-masks', 'chief', 'alpha')), 'the empty mask dir goes too');
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('a missing preset is a usage error, not a silent no-op', () => {
+  const home = makeHome();
+  try {
+    const run = capture(() => runEdit(options(home, { mcp: 'on' })));
+    assert.equal(run.code, 2);
+    assert.match(run.err, /--preset/);
+    const bad = capture(() => runEdit(options(home, { preset: 'researcher', mcp: 'maybe' })));
+    assert.equal(bad.code, 2);
+    assert.match(bad.err, /on\|off/);
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('the plan keeps the whole-surface mask when the switch says off', () => {
+  const home = makeHome();
+  try {
+    const plan = buildEditPlan({
+      patchText: POLICY_PATCH,
+      preset: 'coder',
+      mcp: false,
+      servers: [],
+      skills: [],
+      profileDir: home.copy,
+      env: home.env,
+    });
+    assert.deepEqual(plan.mcp.denyAfter, ['$mcp']);
+    assert.equal(plan.mcp.after, 'hidden');
+    assert.equal(plan.changed, true);
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});

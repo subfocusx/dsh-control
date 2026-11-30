@@ -39,6 +39,7 @@ import {
 } from './skills-scan.ts';
 import { isJsExpr } from './yaml.ts';
 import { collectMcpPolicies, collectMcpServers, mcpReportFor } from './mcp.ts';
+import { catalogForPreset, collectSkillUniverse, type SkillUniverse } from './skill-catalog.ts';
 import { measuredFor, type Ledger } from './ledger.ts';
 import type {
   FsFlags,
@@ -488,6 +489,8 @@ export type AssembleContext = {
   mcp: { servers: ReturnType<typeof collectMcpServers>; policies: ReturnType<typeof collectMcpPolicies> };
   /** Last measured journal, or null when there is none. */
   ledger: Ledger | null;
+  /** Tree-wide skill catalogue, computed once per profile. */
+  skillUniverse?: SkillUniverse;
   /** Tree-wide model indexes, computed once by {@link createModelIndex}. */
   modelIndex: {
     spawnTargets: Map<string, SpawnTarget>;
@@ -503,6 +506,13 @@ export function createModelIndex(tree: Row[]): AssembleContext['modelIndex'] {
     defaultModel: defaultModelRow(tree),
     registry: registryDefaults(tree),
   };
+}
+
+/** The mask directory of one preset, if its pools declare one. */
+function maskRootOf(pool: string[], preset: string): string | null {
+  const marker = path.join('skill-masks', preset);
+  const found = pool.find((dir) => dir.endsWith(marker));
+  return found ?? null;
 }
 
 function uniqueSorted(names: string[]): string[] {
@@ -582,6 +592,19 @@ function assembleSkills(
       hostProvided: context.office.rowId === null ? [] : uniqueSorted(context.office.skills),
       hiddenByPolicy: uniqueSorted(hidden.map((skill) => skill.name)),
       sourceCounts,
+      ...(context.skillUniverse === undefined
+        ? {}
+        : {
+            catalog: catalogForPreset(
+              context.skillUniverse,
+              {
+                assigned: uniqueSorted(modelVisible.map((skill) => skill.name)),
+                hostProvided: context.office.rowId === null ? [] : uniqueSorted(context.office.skills),
+                hiddenByPolicy: uniqueSorted(hidden.map((skill) => skill.name)),
+              },
+              { maskRoot: maskRootOf(pool, declaration.id) },
+            ),
+          }),
     },
     notes,
   };
@@ -663,6 +686,7 @@ export function buildPresetReports(
     enginePath: options.enginePath ?? null,
     office: detectOfficeProvider(tree, env, options.profile, options.enginePath ?? null),
     mcp: { servers: collectMcpServers(tree), policies: collectMcpPolicies(tree) },
+    skillUniverse: collectSkillUniverse(env),
     ledger: options.ledger ?? null,
     modelIndex: createModelIndex(tree),
   };

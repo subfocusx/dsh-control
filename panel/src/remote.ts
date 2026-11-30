@@ -15,7 +15,7 @@ import process from 'node:process';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import type { Context } from '@deepseek-ai/cordis';
 
-import { runCheckQuery, runPlanQuery, type BridgeDeps } from './cli-bridge.ts';
+import { parseSwitchList, runCheckQuery, runEditQuery, runPlanQuery, type BridgeDeps } from './cli-bridge.ts';
 import type { PlanReport } from '../../src/lib/plan-report.ts';
 import { buildOverview, type ScreenModel } from './view.ts';
 
@@ -34,6 +34,11 @@ export type OverviewRequest = {
 /** The plan answer: the CLI's plan document, or the bridge failure verbatim. */
 export type PlanAnswer =
   | { ok: true; value: PlanReport }
+  | { ok: false; error: { code: string; message: string; command?: string; stderr?: string } };
+
+/** The edit answer: the CLI's `edit` document, or the failure verbatim. */
+export type EditAnswer =
+  | { ok: true; value: Record<string, unknown> }
   | { ok: false; error: { code: string; message: string; command?: string; stderr?: string } };
 
 /** The Remote answer shape (`{ok:true,value}` / `{ok:false,error}`). */
@@ -142,6 +147,88 @@ export class DshControlService extends TypertRemoteService {
       return { ok: true as const, value: report };
     });
   }
+
+  /**
+   * Plan a batch edit: the switches of the editor, as one plan.
+   *
+   * Read-only by construction: the bridge builds the argv and this method never
+   * adds `--apply`. The answer is the CLI's edit document (`mcp`, `servers`,
+   * `skills`, `diff`, `wouldWrite`, `idempotent`), which the screen draws.
+   * @param preset - preset id as `check` reports it.
+   * @param mcp - `on`, `off`, or an empty string to leave MCP alone.
+   * @param servers - `name=on,name2=off`, or an empty string.
+   * @param skills - `name=on,name2=off`, or an empty string.
+   * @returns the edit document, or the refusal verbatim.
+   */
+  edit(preset: string, mcp: string, servers: string, skills: string): Promise<EditAnswer> {
+    return this.runEdit({ preset, mcp, servers, skills }, false);
+  }
+
+  /**
+   * Apply a batch edit — the same switches, written to the profile.
+   *
+   * The write chain lives in the CLI (gate → backup → sha256 → undo manifest), so
+   * this method is only allowed to add `--apply`, and `--i-know` for the live
+   * profile: the copy-only guard exists for callers that cannot show a backup.
+   * @param preset - preset id.
+   * @param mcp - `on`, `off`, or empty.
+   * @param servers - `name=on,name2=off`, or empty.
+   * @param skills - `name=on,name2=off`, or empty.
+   * @returns the applied edit document, with backup, sha256 and manifest.
+   */
+  applyEdit(preset: string, mcp: string, servers: string, skills: string): Promise<EditAnswer> {
+    return this.runEdit({ preset, mcp, servers, skills }, true);
+  }
+
+  /** Shared body of {@link edit} and {@link applyEdit}. */
+  private runEdit(
+    request: { preset: string; mcp: string; servers: string; skills: string },
+    apply: boolean,
+  ): Promise<EditAnswer> {
+    const deps: BridgeDeps & { apply?: boolean; iKnow?: boolean } = { env: process.env, apply, iKnow: apply };
+    const serverList = parseSwitchList(request.servers);
+    if (!serverList.ok) {
+      return Promise.resolve({ ok: false as const, error: { code: 'bad-servers', message: `--server: ${serverList.message}` } });
+    }
+    const skillList = parseSwitchList(request.skills);
+    if (!skillList.ok) {
+      return Promise.resolve({ ok: false as const, error: { code: 'bad-skills', message: `--skill: ${skillList.message}` } });
+    }
+    const mcp = String(request.mcp ?? '').trim();
+    return runEditQuery(
+      {
+        preset: request.preset,
+        mcp: mcp.length === 0 ? null : mcp,
+        servers: serverList.switches,
+        skills: skillList.switches,
+      },
+      deps,
+    ).then((result) => {
+      if (!result.ok) {
+        return {
+          ok: false as const,
+          error: {
+            code: result.error.code,
+            message: result.error.message,
+            ...(result.error.command === undefined ? {} : { command: result.error.command }),
+            ...(result.error.stderr === undefined ? {} : { stderr: result.error.stderr }),
+          },
+        };
+      }
+      const report = result.report as Record<string, unknown> | null;
+      if (report === null || typeof report !== 'object' || Array.isArray(report)) {
+        return {
+          ok: false as const,
+          error: {
+            code: 'invalid-edit',
+            message: 'CLI вернул не документ edit: ожидался объект с полями mcp, skills и diff',
+            command: result.invocation.command,
+          },
+        };
+      }
+      return { ok: true as const, value: report };
+    });
+  }
 }
 
 /** Context fields the protocol's method decorator reads. */
@@ -176,6 +263,8 @@ export function markRemoteEndpoint(prototype: object, method: string): void {
 
 markRemoteEndpoint(DshControlService.prototype, 'overview');
 markRemoteEndpoint(DshControlService.prototype, 'plan');
+markRemoteEndpoint(DshControlService.prototype, 'edit');
+markRemoteEndpoint(DshControlService.prototype, 'applyEdit');
 
 /**
  * Mount the read-only service on the host.

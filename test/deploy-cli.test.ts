@@ -210,7 +210,8 @@ test('unknown plan/apply subcommands are usage errors', () => {
   try {
     const result = run(fixture, ['plan', 'apply', '--profile', 'web']);
     assert.equal(result.status, 2);
-    assert.match(result.stderr, /неизвестная подкоманда plan: "apply" \(ожидается deploy\)/);
+    // `edit` joined `deploy` as a plan subcommand, so the error now names both.
+    assert.match(result.stderr, /неизвестная подкоманда plan: "apply" \(ожидается deploy или edit\)/);
   } finally {
     fixture.cleanup();
   }

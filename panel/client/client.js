@@ -21,7 +21,11 @@
   var API_CHANNEL = '/api';
   var OVERVIEW_ENDPOINT = 'dshControl/overview';
   var PLAN_ENDPOINT = 'dshControl/plan';
+  var EDIT_ENDPOINT = 'dshControl/edit';
+  var APPLY_EDIT_ENDPOINT = 'dshControl/applyEdit';
   var OVERVIEW_TIMEOUT_MS = 10000;
+  /** Wall-clock budget of one apply: the CLI runs its validation gate. */
+  var APPLY_TIMEOUT_MS = 240000;
   /** Container width (px) below which the table becomes cards. */
   var CARD_BREAKPOINT_PX = 520;
   /** Settings section id; the Host sorts sections by `order`. */
@@ -71,6 +75,44 @@
     planBuild: 'Build the plan',
     planIdleTitle: 'Plan of changes',
     planIdleHint: 'pick a preset and an action — the plan shows the diff and writes nothing',
+    viewOverview: 'Overview',
+    viewEdit: 'Configure',
+    editHint: 'pick a preset, flip the switches, apply the batch',
+    editPresetLabel: 'preset',
+    editMcpTitle: 'MCP',
+    editMcpMaster: 'MCP available',
+    editServersTitle: 'servers',
+    editServersExpand: 'per server',
+    editServersEmpty: 'no MCP servers declared in this profile',
+    editSkillsTitle: 'skills',
+    editSkillsSearch: 'search by name',
+    editSkillsEmpty: 'no skills found for this preset',
+    editStateEnabled: 'on',
+    editStateMasked: 'hidden by mask',
+    editStateUnavailable: 'not in pools',
+    editServerOn: 'available',
+    editServerOff: 'hidden by policy',
+    editServerGlobal: 'switched off globally',
+    editChanged: 'changed',
+    editSummaryOn: 'will be enabled:',
+    editSummaryOff: 'will be disabled:',
+    editSummaryNone: 'no changes yet',
+    editApply: 'Apply changes',
+    editApplying: 'applying…',
+    editConfirmTitle: 'Apply these changes?',
+    editConfirmBackup: 'a backup of cordis.patch.yml is made first, the patch is gated and an undo manifest is written',
+    editConfirmYes: 'Apply',
+    editConfirmNo: 'Cancel',
+    editResultTitle: 'Applied',
+    editResultIdle: 'nothing was changed',
+    editBackup: 'backup',
+    editSha: 'sha256',
+    editCopyRollback: 'Copy rollback command',
+    editCopied: 'copied',
+    editRollbackHint: 'undo: dsh-control rollback --profile {profile}',
+    editDiffTitle: 'show what will be written',
+    editDiffEmpty: 'nothing will be written',
+    editErrorReverted: 'the switches show the real state again',
     planMcpHide: 'Plan: close access',
     planMcpShow: 'Plan: open access',
     planCatalog: 'Plan: catalogue',
@@ -144,6 +186,44 @@
     planBuild: 'Построить план',
     planIdleTitle: 'План изменений',
     planIdleHint: 'выбери пресет и действие — план покажет дифф, ничего не записывая',
+    viewOverview: 'Обзор',
+    viewEdit: 'Настроить',
+    editHint: 'выбери пресет, переключи тумблеры, примени пачку',
+    editPresetLabel: 'пресет',
+    editMcpTitle: 'MCP',
+    editMcpMaster: 'MCP доступен',
+    editServersTitle: 'серверы',
+    editServersExpand: 'по серверам',
+    editServersEmpty: 'в этом профиле нет объявленных MCP-серверов',
+    editSkillsTitle: 'скиллы',
+    editSkillsSearch: 'поиск по имени',
+    editSkillsEmpty: 'для этого пресета скиллы не найдены',
+    editStateEnabled: 'включён',
+    editStateMasked: 'скрыт маской',
+    editStateUnavailable: 'нет в пулах',
+    editServerOn: 'доступен',
+    editServerOff: 'скрыт политикой',
+    editServerGlobal: 'выключен глобально',
+    editChanged: 'изменено',
+    editSummaryOn: 'будет включено:',
+    editSummaryOff: 'будет выключено:',
+    editSummaryNone: 'изменений пока нет',
+    editApply: 'Применить изменения',
+    editApplying: 'применяю…',
+    editConfirmTitle: 'Применить эти изменения?',
+    editConfirmBackup: 'сначала резервная копия cordis.patch.yml, затем гейт и манифест отката',
+    editConfirmYes: 'Применить',
+    editConfirmNo: 'Отмена',
+    editResultTitle: 'Применено',
+    editResultIdle: 'ничего не изменено',
+    editBackup: 'резервная копия',
+    editSha: 'sha256',
+    editCopyRollback: 'Скопировать команду отката',
+    editCopied: 'скопировано',
+    editRollbackHint: 'откат: dsh-control rollback --profile {profile}',
+    editDiffTitle: 'показать, что запишется',
+    editDiffEmpty: 'записывать нечего',
+    editErrorReverted: 'тумблеры снова показывают фактическое состояние',
     planMcpHide: 'План: закрыть доступ',
     planMcpShow: 'План: открыть доступ',
     planCatalog: 'План: каталог',
@@ -300,6 +380,34 @@ function buildCss() {
   '.dcp-planCtlWide{flex:1 1 160px;}',
   '.dcp-planCtlLabel{font-size:10px;text-transform:uppercase;letter-spacing:.05em;opacity:.6;}',
   '.dcp-select,.dcp-input{font:inherit;font-size:12px;padding:3px 6px;border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:6px;background:transparent;color:inherit;min-width:0;}',
+  '.dcp-views{display:flex;gap:4px;margin:8px 0 2px;}',
+  '.dcp-view{padding:4px 10px;border-radius:999px;border:1px solid transparent;background:var(--dsw-alias-surface-secondary,rgba(140,140,140,.12));color:inherit;font:inherit;font-size:12px;cursor:pointer;}',
+  '.dcp-viewActive{border-color:var(--dsw-alias-stroke-default,rgba(140,140,140,.5));background:var(--dsw-alias-surface-primary,transparent);font-weight:600;}',
+  '.dcp-editor{display:flex;flex-direction:column;gap:8px;}',
+  '.dcp-editHead{display:flex;align-items:center;gap:8px;}',
+  '.dcp-editBlock{display:flex;flex-direction:column;gap:6px;}',
+  '.dcp-editTitle{margin:4px 0 0;font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;opacity:.75;}',
+  '.dcp-editList{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow-y:auto;}',
+  '.dcp-editSkills{max-height:320px;}',
+  '.dcp-editRow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:3px 4px;border-radius:6px;}',
+  '.dcp-editChanged{background:var(--dsw-alias-surface-secondary,rgba(140,140,140,.12));box-shadow:inset 2px 0 0 var(--dsw-alias-label-warning,#b58b00);}',
+  '.dcp-editName{font-size:12px;overflow-wrap:anywhere;}',
+  '.dcp-editState{font-size:11px;opacity:.7;}',
+  '.dcp-editState.dcp-on{color:var(--dsw-alias-label-success,#1a7f37);opacity:.95;}',
+  '.dcp-editState.dcp-off{color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
+  '.dcp-switch{position:relative;width:32px;height:18px;border-radius:999px;border:1px solid var(--dsw-alias-stroke-default,rgba(140,140,140,.5));background:var(--dsw-alias-surface-secondary,rgba(140,140,140,.2));cursor:pointer;padding:0;}',
+  '.dcp-switch[aria-checked="true"]{background:var(--dsw-alias-label-success,#1a7f37);border-color:transparent;}',
+  '.dcp-switchKnob{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--dsw-alias-surface-primary,#fff);transition:left .12s ease;}',
+  '.dcp-switch[aria-checked="true"] .dcp-switchKnob{left:16px;}',
+  '.dcp-editSummary{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;font-size:12px;}',
+  '.dcp-editSummaryLabel{opacity:.7;}',
+  '.dcp-editSummaryValue{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;}',
+  '.dcp-editActions{display:flex;gap:8px;align-items:center;}',
+  '.dcp-details{margin-top:6px;}',
+  '.dcp-summary{cursor:pointer;font-size:12px;opacity:.8;}',
+  '.dcp-resultList{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0;font-size:11px;}',
+  '.dcp-resultList dt{opacity:.7;}',
+  '.dcp-resultList dd{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;}',
   '.dcp-planBuild{align-self:flex-end;}',
   '.dcp-plan{border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;}',
   '.dcp-planHead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;}',
@@ -431,6 +539,10 @@ function injectStyle() {
     var overviewTimeoutMs = options && typeof options.overviewTimeoutMs === 'number'
       ? options.overviewTimeoutMs
       : OVERVIEW_TIMEOUT_MS;
+    // Applying runs the CLI validation gate, so it gets its own, longer budget.
+    var applyTimeoutMs = options && typeof options.applyTimeoutMs === 'number'
+      ? options.applyTimeoutMs
+      : APPLY_TIMEOUT_MS;
     if (!React || typeof React.createElement !== 'function') {
       throw new Error('dsh-control-panel: React.createElement недоступен');
     }
@@ -561,6 +673,70 @@ function injectStyle() {
       };
       var call = Promise.resolve()
         .then(function () { return rpc.call(API_CHANNEL, PLAN_ENDPOINT, { args: args }); })
+        .then(
+          function (result) { return result; },
+          function (error) {
+            return { ok: false, error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) } };
+          }
+        );
+      return Promise.race([call, timeout]).then(function (result) {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        return result;
+      });
+    }
+
+    /**
+     * Ask the Host to plan or apply one batch edit.
+     *
+     * The wire carries strings only (the typert gateway refuses object
+     * parameters), so the switches travel as `name=on,name2=off`. `apply` decides
+     * which endpoint is called; the planning endpoint can never write.
+     * @param ctx - plugin context, used to reach the Connection transport.
+     * @param request - `{preset, mcp, servers, skills}` with plain values.
+     * @param timeoutMs - wall-clock budget; applying runs the CLI gate.
+     * @param apply - true to write, false to plan.
+     * @returns the endpoint answer, or a diagnostic object.
+     */
+    function callEdit(ctx, request, timeoutMs, apply) {
+      var connection = undefined;
+      if (ctx && typeof ctx.get === 'function') connection = ctx.get('connection');
+      if (!connection && ctx) connection = ctx.connection;
+      var rpc = connection && connection.rpc;
+      if (!rpc || typeof rpc.call !== 'function') {
+        return Promise.resolve({
+          ok: false,
+          error: { code: 'remote-unavailable', message: 'Транспорт Connection недоступен на этом хосте' }
+        });
+      }
+      var encode = function (list) {
+        return (list || [])
+          .map(function (entry) { return String(entry.name) + '=' + (entry.value ? 'on' : 'off'); })
+          .join(',');
+      };
+      var args = {
+        preset: String(request.preset || ''),
+        mcp: request.mcp === null || request.mcp === undefined ? '' : String(request.mcp),
+        servers: encode(request.servers),
+        skills: encode(request.skills)
+      };
+      var timer = null;
+      var timeout = new Promise(function (resolve) {
+        timer = setTimeout(function () {
+          resolve({
+            ok: false,
+            error: {
+              code: 'remote-timeout',
+              message: 'Хост не ответил за ' + String(Math.round(timeoutMs / 100) / 10) + ' с'
+            }
+          });
+        }, timeoutMs);
+      });
+      var endpoint = apply ? APPLY_EDIT_ENDPOINT : EDIT_ENDPOINT;
+      var call = Promise.resolve()
+        .then(function () { return rpc.call(API_CHANNEL, endpoint, { args: args }); })
         .then(
           function (result) { return result; },
           function (error) {
@@ -818,6 +994,326 @@ function injectStyle() {
       ]);
     }
 
+    /** Whether a preset's deny list masks one MCP server. */
+    function serverMasked(deny, server) {
+      var list = deny || [];
+      for (var index = 0; index < list.length; index += 1) {
+        var pattern = String(list[index]);
+        if (pattern === '$mcp' || pattern === 'mcp__*') return true;
+        if (pattern === 'mcp__' + String(server) + '__*') return true;
+      }
+      return false;
+    }
+
+    /** Whether the whole MCP surface is denied for a preset. */
+    function mcpWholeHidden(deny) {
+      for (var index = 0; index < (deny || []).length; index += 1) {
+        var pattern = String(deny[index]);
+        if (pattern === '$mcp' || pattern === 'mcp__*') return true;
+      }
+      return false;
+    }
+
+    /**
+     * The batch a switch grid describes: what will be on and what will be off.
+     *
+     * Pure on purpose: the same function backs the live screen and the tests, so
+     * "the summary is the difference" is checked once, not twice.
+     * @param draft - `{preset, mcp, servers, skills}` with only the switches the reader moved.
+     * @param facts - `{deny, skills}` of the preset as the Host reported them.
+     * @returns `{on, off}` name lists, `MCP` standing for the master switch.
+     */
+    function summarizeBatch(draft, facts) {
+      var deny = (facts && facts.deny) || [];
+      var mcpHidden = mcpWholeHidden(deny);
+      var on = [];
+      var off = [];
+      var mcp = draft && draft.mcp !== undefined ? draft.mcp : null;
+      if (mcp !== null && mcp !== undefined) {
+        // The fact is "MCP is open"; the wish is the switch. Only a difference
+        // between them belongs in the summary.
+        var wanted = mcp === 'on';
+        var factsOn = !mcpHidden;
+        if (wanted !== factsOn) (wanted ? on : off).push('MCP');
+      }
+      // A per-server switch only means something while MCP itself is open: with
+      // the whole surface masked the CLI keeps `$mcp`, so promising "this server
+      // on" would be a lie.
+      var mcpOpen = (mcp === 'on') || (mcp === null || mcp === undefined) ? (mcp === 'on' || !mcpHidden) : false;
+      Object.keys((draft && draft.servers) || {}).forEach(function (server) {
+        if (!mcpOpen) return;
+        var serverFactsOn = !mcpHidden && !serverMasked(deny, server);
+        if (draft.servers[server] !== serverFactsOn) (draft.servers[server] ? on : off).push(server);
+      });
+      Object.keys((draft && draft.skills) || {}).forEach(function (name) {
+        var entry = ((facts && facts.skills) || []).filter(function (item) { return item.name === name; })[0] || null;
+        var skillFactsOn = entry !== null && entry.state === 'enabled';
+        if (draft.skills[name] !== skillFactsOn) (draft.skills[name] ? on : off).push(name);
+      });
+      return { on: on, off: off };
+    }
+
+    /**
+     * One switch row: the label, the state label and the toggle itself.
+     *
+     * The toggle is a real `<button role="switch">` with `aria-checked`, so a
+     * keyboard user and a test can both read its state without guessing from a
+     * class name.
+     * @param options - `{key, label, stateLabel, stateClass, on, changed, onChange, disabled}`.
+     * @returns a row element.
+     */
+    function switchRow(options) {
+      return h('div', {
+        className: 'dcp-editRow' + (options.changed ? ' dcp-editChanged' : ''),
+        'data-edit-row': options.key,
+        'data-changed': options.changed ? 'true' : 'false'
+      }, [
+        h('span', { className: 'dcp-editName', title: options.label }, options.label),
+        h('span', { className: 'dcp-editState ' + (options.stateClass || '') }, options.stateLabel),
+        h('button', {
+          type: 'button',
+          role: 'switch',
+          className: 'dcp-switch',
+          'aria-checked': options.on ? 'true' : 'false',
+          'aria-label': options.label,
+          disabled: options.disabled === true,
+          'data-action': 'toggle',
+          'data-edit-key': options.key,
+          onClick: options.disabled === true ? null : function () { options.onChange(options.key, !options.on); }
+        }, [h('span', { className: 'dcp-switchKnob' })])
+      ]);
+    }
+
+    /**
+     * The editor screen: preset on top, then MCP, then the skill list.
+     *
+     * It is a form over one batch: every switch only edits local state, and the
+     * summary at the bottom is the difference between that state and the facts the
+     * Host reported. Nothing is sent until the reader presses the button.
+     * @param editorState - `{preset, mcp, servers, skills, search, phase, result, error, confirm, copied, changed, mcpChanged}`.
+     * @param model - the overview model the switches start from.
+     * @param t - translator.
+     * @param handlers - callbacks of the section.
+     * @returns the editor blocks, top to bottom.
+     */
+    function editorPanel(editorState, model, t, handlers) {
+      var presets = model && Array.isArray(model.presets) ? model.presets : [];
+      var current = presets.filter(function (item) { return item && item.id === editorState.preset; })[0] || presets[0] || null;
+      var facts = current && current.editor ? current.editor : { deny: [], skills: [] };
+      var servers = model && model.servers ? model.servers : { enabled: [], disabled: [] };
+      var globalOff = (servers.enabled || []).length === 0 && (servers.disabled || []).length > 0;
+      var changed = editorState.changed || { on: [], off: [] };
+      var blocks = [];
+
+      var head = h('div', { className: 'dcp-editHead' }, [
+        h('label', { className: 'dcp-planCtlLabel', htmlFor: 'dcp-edit-preset' }, t('editPresetLabel')),
+        h('select', {
+          id: 'dcp-edit-preset',
+          className: 'dcp-select',
+          'data-plan-select': 'preset',
+          'data-edit-select': 'preset',
+          value: editorState.preset || '',
+          onChange: function (event) { handlers.onEditorPreset(event.target.value); }
+        }, presets.map(function (item) {
+          return h('option', { value: item.id, selected: item.id === editorState.preset }, item.id);
+        }))
+      ]);
+
+      var mcpHidden = mcpWholeHidden(facts.deny);
+      var masterOn = editorState.mcp === null || editorState.mcp === undefined ? !mcpHidden : editorState.mcp === 'on';
+      var masterChanged = editorState.mcpChanged === true;
+      var mcpBlock = [
+        h('h3', { className: 'dcp-editTitle' }, t('editMcpTitle')),
+        h('div', {
+          className: 'dcp-editRow' + (masterChanged ? ' dcp-editChanged' : ''),
+          'data-edit-row': 'mcp',
+          'data-changed': masterChanged ? 'true' : 'false'
+        }, [
+          h('span', { className: 'dcp-editName' }, t('editMcpMaster')),
+          h('span', { className: 'dcp-editState ' + (masterOn ? 'dcp-on' : 'dcp-off') },
+            masterOn ? t('editServerOn') : t('editServerOff')),
+          h('button', {
+            type: 'button',
+            role: 'switch',
+            className: 'dcp-switch',
+            'aria-checked': masterOn ? 'true' : 'false',
+            'aria-label': t('editMcpMaster'),
+            'data-action': 'toggle-mcp',
+            onClick: function () { handlers.onToggleMcp(!masterOn); }
+          }, [h('span', { className: 'dcp-switchKnob' })])
+        ])
+      ];
+      if (globalOff) mcpBlock.push(h('p', { className: 'dcp-planHint' }, t('editServerGlobal')));
+
+      // Per-server switches only make sense because the policy can mask one
+      // server by its tool-name prefix; the plugin test proves that, so the list
+      // is not a promise the engine cannot keep.
+      var allServers = [].concat(servers.enabled || [], servers.disabled || []);
+      if (allServers.length > 0) {
+        var serverRows = allServers.map(function (server) {
+          var factsOn = !mcpHidden && !serverMasked(facts.deny, server);
+          var touched = Object.prototype.hasOwnProperty.call(editorState.servers || {}, server);
+          var value = touched ? editorState.servers[server] === true : factsOn;
+          return switchRow({
+            key: 'server:' + String(server),
+            label: String(server),
+            stateLabel: value ? t('editServerOn') : t('editServerOff'),
+            stateClass: value ? 'dcp-on' : 'dcp-off',
+            on: value,
+            changed: touched && value !== factsOn,
+            disabled: !masterOn,
+            onChange: handlers.onToggleServer
+          });
+        });
+        mcpBlock.push(h('details', { className: 'dcp-details', 'data-edit-details': 'servers', open: true }, [
+          h('summary', { className: 'dcp-summary' }, t('editServersExpand')),
+          h('div', { className: 'dcp-editList' }, serverRows)
+        ]));
+      } else {
+        mcpBlock.push(h('p', { className: 'dcp-planHint' }, t('editServersEmpty')));
+      }
+
+      var catalog = Array.isArray(facts.skills) ? facts.skills : [];
+      var search = String(editorState.search || '').trim().toLowerCase();
+      var visible = catalog.filter(function (entry) {
+        return search.length === 0 || String(entry.name).toLowerCase().indexOf(search) >= 0;
+      });
+      var skillRows = visible.map(function (entry) {
+        var factsOn = entry.state === 'enabled';
+        var touched = Object.prototype.hasOwnProperty.call(editorState.skills || {}, entry.name);
+        var value = touched ? editorState.skills[entry.name] === true : factsOn;
+        var stateLabel = value
+          ? t('editStateEnabled')
+          : entry.state === 'unavailable' ? t('editStateUnavailable') : t('editStateMasked');
+        return switchRow({
+          key: 'skill:' + entry.name,
+          label: entry.name,
+          stateLabel: stateLabel,
+          stateClass: value ? 'dcp-on' : 'dcp-off',
+          on: value,
+          changed: touched && value !== factsOn,
+          disabled: false,
+          onChange: handlers.onToggleSkill
+        });
+      });
+
+      var skillsBlock = [
+        h('h3', { className: 'dcp-editTitle' }, t('editSkillsTitle')),
+        h('input', {
+          type: 'search',
+          className: 'dcp-input',
+          placeholder: t('editSkillsSearch'),
+          value: editorState.search || '',
+          'data-plan-input': 'skills-filter',
+          'data-edit-search': 'skills',
+          onChange: function (event) { handlers.onSearch(event.target.value); }
+        }),
+        skillRows.length === 0
+          ? h('p', { className: 'dcp-planHint' }, t('editSkillsEmpty'))
+          : h('div', { className: 'dcp-editList dcp-editSkills', 'data-edit-list': 'skills' }, skillRows)
+      ];
+
+      var summary = changed.on.length === 0 && changed.off.length === 0
+        ? h('div', { className: 'dcp-editSummary', 'data-edit-summary': 'none' },
+          h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryNone')))
+        : h('div', { className: 'dcp-editSummary', 'data-edit-summary': 'changes' }, [
+          h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOn')),
+          h('span', { className: 'dcp-editSummaryValue', 'data-edit-summary-on': 'true' },
+            changed.on.length === 0 ? '—' : changed.on.join(', ')),
+          h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOff')),
+          h('span', { className: 'dcp-editSummaryValue', 'data-edit-summary-off': 'true' },
+            changed.off.length === 0 ? '—' : changed.off.join(', '))
+        ]);
+
+      var buttons = h('div', { className: 'dcp-editActions' }, [
+        h('button', {
+          type: 'button',
+          className: 'dcp-planBuild',
+          'data-action': 'apply-edit',
+          disabled: changed.on.length === 0 && changed.off.length === 0,
+          onClick: function () { handlers.onOpenConfirm(); }
+        }, editorState.phase === 'applying' ? t('editApplying') : t('editApply')),
+        changed.on.length > 0 || changed.off.length > 0
+          ? h('button', {
+            type: 'button',
+            className: 'dcp-planLink',
+            'data-action': 'reset-edit',
+            onClick: function () { handlers.onReset(); }
+          }, t('editConfirmNo'))
+          : null
+      ]);
+
+      blocks.push(h('div', {
+        className: 'dcp-plan dcp-editor',
+        'data-plan': 'editor',
+        'data-editor-preset': editorState.preset || ''
+      }, [
+        head,
+        h('p', { className: 'dcp-planHint' }, t('editHint')),
+        h('div', { className: 'dcp-editBlock' }, mcpBlock),
+        h('div', { className: 'dcp-editBlock' }, skillsBlock),
+        summary,
+        buttons
+      ]));
+
+      if (editorState.confirm) {
+        blocks.push(h('div', { className: 'dcp-plan dcp-confirm', 'data-plan': 'confirm' }, [
+          h('h3', { className: 'dcp-planTitle' }, t('editConfirmTitle')),
+          h('p', { className: 'dcp-planHint' }, t('editConfirmBackup')),
+          h('div', { className: 'dcp-editSummary' }, [
+            h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOn')),
+            h('span', { className: 'dcp-editSummaryValue' }, changed.on.length === 0 ? '—' : changed.on.join(', ')),
+            h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOff')),
+            h('span', { className: 'dcp-editSummaryValue' }, changed.off.length === 0 ? '—' : changed.off.join(', '))
+          ]),
+          h('div', { className: 'dcp-editActions' }, [
+            h('button', {
+              type: 'button',
+              className: 'dcp-planBuild',
+              'data-action': 'confirm-edit',
+              disabled: editorState.phase === 'applying',
+              onClick: function () { handlers.onApply(); }
+            }, t('editConfirmYes')),
+            h('button', {
+              type: 'button',
+              className: 'dcp-planLink',
+              'data-action': 'cancel-edit',
+              onClick: function () { handlers.onCancelConfirm(); }
+            }, t('editConfirmNo'))
+          ])
+        ]));
+      }
+
+      if (editorState.error) {
+        blocks.push(errorBlock(editorState.error, t, handlers.onRetry));
+      }
+
+      if (editorState.result) {
+        var result = editorState.result;
+        var command = fill(t('editRollbackHint'), { profile: String(result.profile || '') });
+        blocks.push(h('div', { className: 'dcp-plan dcp-result', 'data-plan': 'applied' }, [
+          h('h3', { className: 'dcp-planTitle' }, t('editResultTitle')),
+          h('dl', { className: 'dcp-resultList' }, [
+            h('dt', {}, 'changed'),
+            h('dd', { 'data-result': 'changed' }, String(result.changedCount === undefined ? '—' : result.changedCount)),
+            h('dt', {}, t('editBackup')),
+            h('dd', { 'data-result': 'backup' }, String(result.backup || '—')),
+            h('dt', {}, t('editSha')),
+            h('dd', { 'data-result': 'sha' }, String(result.sha256Before || '—') + ' → ' + String(result.sha256After || '—'))
+          ]),
+          h('button', {
+            type: 'button',
+            className: 'dcp-planLink',
+            'data-action': 'copy-rollback',
+            'data-rollback-command': command,
+            onClick: function () { handlers.onCopyRollback(command); }
+          }, editorState.copied ? t('editCopied') : t('editCopyRollback'))
+        ]));
+      }
+
+      return blocks;
+    }
+
     /**
      * One plan, drawn from the plan document alone.
      *
@@ -1050,12 +1546,31 @@ function injectStyle() {
         expanded: handlers.expanded === true,
         copied: handlers.copied === true
       });
+      var view = state.view === 'edit' ? 'edit' : 'overview';
       var head = [
         h('div', { className: 'dcp-head' }, [
           h('h2', { className: 'dcp-title' }, t('title')),
           h('span', { className: 'dcp-badge' }, t('readOnly'))
         ]),
-        h('p', { className: 'dcp-sub' }, t('subtitle'))
+        h('p', { className: 'dcp-sub' }, t('subtitle')),
+        h('div', { className: 'dcp-views', role: 'tablist' }, [
+          h('button', {
+            type: 'button',
+            role: 'tab',
+            className: 'dcp-view' + (view === 'overview' ? ' dcp-viewActive' : ''),
+            'aria-selected': view === 'overview' ? 'true' : 'false',
+            'data-action': 'view-overview',
+            onClick: function () { handlers.onView('overview'); }
+          }, t('viewOverview')),
+          h('button', {
+            type: 'button',
+            role: 'tab',
+            className: 'dcp-view' + (view === 'edit' ? ' dcp-viewActive' : ''),
+            'aria-selected': view === 'edit' ? 'true' : 'false',
+            'data-action': 'view-edit',
+            onClick: function () { handlers.onView('edit'); }
+          }, t('viewEdit'))
+        ])
       ];
       var body = [];
       if (state.phase === 'loading') {
@@ -1064,11 +1579,32 @@ function injectStyle() {
         body.push(errorBlock(state.error || {}, t, onRetry || function () {}));
       } else if (!state.model || !Array.isArray(state.model.presets) || state.model.presets.length === 0) {
         body.push(h('p', { className: 'dcp-empty' }, t('empty')));
+      } else if (view === 'edit') {
+        // The editor is the primary screen: one look, one batch, one apply.
+        var editorBlocks = editorPanel(state.editor || { preset: '' }, state.model, t, handlers);
+        for (var index = 0; index < editorBlocks.length; index += 1) body.push(editorBlocks[index]);
+        var editDiff = state.editDiff;
+        if (editDiff && editDiff.diff) {
+          body.push(h('details', { className: 'dcp-details', open: true, 'data-plan': 'edit-diff' }, [
+            h('summary', { className: 'dcp-summary' }, t('editDiffTitle')),
+            h('pre', { className: 'dcp-diff', 'data-diff-lines': String(diffLines(editDiff.diff).length) },
+              diffLines(editDiff.diff).map(function (line, index) {
+                var cls = line.kind === 'add' ? 'dcp-diffAdd'
+                  : line.kind === 'del' ? 'dcp-diffDel'
+                  : line.kind === 'hunk' ? 'dcp-diffHunk'
+                  : line.kind === 'head' ? 'dcp-diffHead'
+                  : '';
+                return h('span', { key: String(index), className: cls }, line.text + '\n');
+              }))
+          ]));
+        }
       } else {
         body.push(table(state.model, t, state.model.servers || null, handlers));
       }
-      var planBlock = planPanel(state.plan || null, t, planHandlers);
-      if (planBlock !== null) body.push(planBlock);
+      if (view !== 'edit') {
+        var planBlock = planPanel(state.plan || null, t, planHandlers);
+        if (planBlock !== null) body.push(planBlock);
+      }
       head.push(h('div', {
         className: 'dcp-body',
         'data-layout': mode,
@@ -1117,6 +1653,15 @@ function injectStyle() {
       var copiedHook = React.useState(false);
       var copied = copiedHook[0];
       var setCopied = copiedHook[1];
+      // Which screen the section shows. The editor is a state of its own: it
+      // remembers the preset and every switch the reader moved, so switching back
+      // to the table and returning does not lose the batch.
+      var viewHook = React.useState('overview');
+      var viewName = viewHook[0];
+      var setViewName = viewHook[1];
+      var editorHook = React.useState(null);
+      var editor = editorHook[0];
+      var setEditor = editorHook[1];
 
       /** Scroll the plan block into view once it has rendered. */
       function revealPlan() {
@@ -1202,6 +1747,92 @@ function injectStyle() {
         setCopied(true);
       }
 
+      /** The preset the editor starts on: chief when it exists, else the first. */
+      function defaultPreset() {
+        var presets = planPresets();
+        var chief = presets.filter(function (item) { return item && item.id === 'chief'; })[0];
+        return chief ? 'chief' : presets.length > 0 ? presets[0].id : '';
+      }
+
+      /** The editor state for one preset, with no switch touched. */
+      function freshEditor(presetId) {
+        return {
+          preset: String(presetId || defaultPreset()),
+          mcp: null,
+          servers: {},
+          skills: {},
+          search: '',
+          phase: 'idle',
+          confirm: false,
+          result: null,
+          error: null,
+          copied: false,
+          changed: { on: [], off: [] },
+          editDiff: null,
+          mcpChanged: false
+        };
+      }
+
+      /**
+       * Recompute the batch from the switches: what will be on, what will be off,
+       * and the MCP value to send (`on`/`off`/null when untouched).
+       * @param draft - the editor state.
+       * @returns the same state with `changed` and `mcpChanged` filled in.
+       */
+      function summarize(draft) {
+        var presets = planPresets();
+        var row = presets.filter(function (item) { return item && item.id === draft.preset; })[0] || null;
+        var facts = row && row.editor ? row.editor : { deny: [], skills: [] };
+        var changed = summarizeBatch(draft, facts);
+        var mcpHidden = mcpWholeHidden(facts.deny);
+        return Object.assign({}, draft, {
+          changed: changed,
+          mcpChanged: draft.mcp !== null && draft.mcp !== undefined && (draft.mcp === 'on') === mcpHidden
+        });
+      }
+
+      /** Plan the current batch and remember the diff for the disclosure. */
+      function planBatch(draft) {
+        var payload = batchPayload(draft);
+        return callEdit(ctx, payload, overviewTimeoutMs, false).then(function (answer) {
+          var read = unwrap(answer);
+          if (read.error) return { error: read.error };
+          return { plan: read.model };
+        });
+      }
+
+      /** The batch as the Host expects it: only the switches the reader moved. */
+      function batchPayload(draft) {
+        var servers = Object.keys(draft.servers || {}).map(function (name) {
+          return { name: name, value: draft.servers[name] === true };
+        });
+        var skills = Object.keys(draft.skills || {}).map(function (name) {
+          return { name: name, value: draft.skills[name] === true };
+        });
+        return {
+          preset: draft.preset,
+          mcp: draft.mcp === undefined ? null : draft.mcp,
+          servers: servers,
+          skills: skills
+        };
+      }
+
+      /** The editor for the shown preset, created on first use. */
+      function editorOrCreate() {
+        if (editor !== null && editor !== undefined) return editor;
+        var fresh = freshEditor(defaultPreset());
+        setEditor(fresh);
+        return fresh;
+      }
+
+      /** Merge a patch into the editor state and recompute the summary. */
+      function patchEditor(patch) {
+        var base = editorOrCreate();
+        var next = summarize(Object.assign({}, base, patch));
+        setEditor(next);
+        return next;
+      }
+
       React.useEffect(function () {
         if (props.layout === 'cards' || props.layout === 'table') return undefined;
         var node = store.node;
@@ -1263,10 +1894,14 @@ function injectStyle() {
         return function () { alive = false; };
       }, [bump]);
 
+      var shownEditor = editor === null || editor === undefined ? freshEditor(defaultPreset()) : editor;
       var viewState = {
         phase: state.phase,
         model: state.model,
         error: state.error,
+        view: viewName,
+        editor: shownEditor,
+        editDiff: shownEditor.editDiff || null,
         plan: planState === null
           ? null
           : Object.assign({}, planState, { draft: draft || planState.draft || null })
@@ -1319,11 +1954,132 @@ function injectStyle() {
           onCopy: copyCommand,
           onToggleDiff: function () { setDiffExpanded(function (value) { return value !== true; }); },
           expanded: diffExpanded,
-          copied: copied
+          copied: copied,
+          onView: function (next) {
+            setViewName(next === 'edit' ? 'edit' : 'overview');
+            if (next === 'edit' && (editor === null || editor === undefined)) {
+              setEditor(freshEditor(defaultPreset()));
+            }
+          },
+          onEditorPreset: function (presetId) {
+            // A new preset means new facts: the switches start from them again.
+            setEditor(freshEditor(presetId));
+          },
+          onToggleMcp: function (value) {
+            patchEditor({ mcp: value ? 'on' : 'off' });
+            // A fresh plan for the new batch, so the diff stays truthful.
+            var draft = summarize(Object.assign({}, editorOrCreate(), { mcp: value ? 'on' : 'off' }));
+            planBatch(draft).then(function (read) {
+              if (read.plan) {
+                setEditor(function (current) {
+                  var base = current || draft;
+                  return summarize(Object.assign({}, base, { editDiff: read.plan, error: null }));
+                });
+              }
+            });
+          },
+          onToggleServer: function (key, value) {
+            var name = String(key).indexOf('server:') === 0 ? String(key).slice(7) : String(key);
+            var base = editorOrCreate();
+            var servers = Object.assign({}, base.servers || {});
+            servers[name] = value;
+            patchEditor({ servers: servers });
+          },
+          onToggleSkill: function (key, value) {
+            var name = String(key).indexOf('skill:') === 0 ? String(key).slice(6) : String(key);
+            var base = editorOrCreate();
+            var skills = Object.assign({}, base.skills || {});
+            skills[name] = value;
+            patchEditor({ skills: skills });
+          },
+          onSearch: function (value) {
+            patchEditor({ search: String(value || '') });
+          },
+          onReset: function () {
+            setEditor(freshEditor(shownEditor.preset));
+          },
+          onOpenConfirm: function () {
+            patchEditor({ confirm: true });
+          },
+          onCancelConfirm: function () {
+            patchEditor({ confirm: false });
+          },
+          onApply: function () {
+            var draft = patchEditor({ confirm: false, phase: 'applying', error: null });
+            var payload = batchPayload(draft);
+            callEdit(ctx, payload, applyTimeoutMs, true).then(function (answer) {
+              var read = unwrap(answer);
+              if (read.error) {
+                // The switches must show the real state again, not the wish.
+                setEditor(freshEditor(draft.preset));
+                setEditor(function (current) {
+                  var base = current || freshEditor(draft.preset);
+                  return Object.assign({}, base, { error: read.error, phase: 'error' });
+                });
+                return;
+              }
+              var report = read.model || {};
+              var count = (draft.changed.on.length + draft.changed.off.length);
+              setEditor({
+                preset: draft.preset,
+                mcp: null,
+                servers: {},
+                skills: {},
+                search: '',
+                phase: 'done',
+                confirm: false,
+                error: null,
+                copied: false,
+                changed: { on: [], off: [] },
+                mcpChanged: false,
+                editDiff: report.diff ? { diff: report.diff, idempotent: report.idempotent === true } : null,
+                result: {
+                  profile: state.model ? state.model.profile : '',
+                  changedCount: report.changed === false ? 0 : count,
+                  backup: report.backup === undefined ? null : report.backup,
+                  sha256Before: report.sha256Before === undefined ? null : report.sha256Before,
+                  sha256After: report.sha256After === undefined ? null : report.sha256After
+                }
+              });
+              // The table's own facts moved: re-read them.
+              setState({ phase: 'loading', model: null, error: null });
+              bump(function (value) { return value + 1; });
+            }).catch(function (error) {
+              setEditor(freshEditor(draft.preset));
+              setEditor(function (current) {
+                var base = current || freshEditor(draft.preset);
+                return Object.assign({}, base, {
+                  phase: 'error',
+                  error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) }
+                });
+              });
+            });
+          },
+          onCopyRollback: function (command) {
+            try {
+              var clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null;
+              if (clipboard && typeof clipboard.writeText === 'function') {
+                Promise.resolve(clipboard.writeText(command)).catch(function () {});
+              }
+            } catch (error) {
+              /* A missing clipboard must not break the section. */
+            }
+            patchEditor({ copied: true });
+          }
         }));
     }
 
-    return { CapabilitiesSection: CapabilitiesSection, content: content, planPanel: planPanel, css: CSS };
+    return {
+      CapabilitiesSection: CapabilitiesSection,
+      content: content,
+      planPanel: planPanel,
+      editorPanel: editorPanel,
+      callEdit: callEdit,
+      summarizeBatch: summarizeBatch,
+      serverMasked: serverMasked,
+      mcpWholeHidden: mcpWholeHidden,
+      css: CSS
+    };
   }
 
   // ────────────────────────── Node-side surface ──────────────────────────
@@ -1380,6 +2136,21 @@ function injectStyle() {
     if (props['data-plan-select']) attrs.push('[data-plan-select=' + props['data-plan-select'] + ']');
     if (props['data-plan-open']) attrs.push('[data-plan-open=' + props['data-plan-open'] + ']');
     if (props['data-plan-input']) attrs.push('[data-plan-input=' + props['data-plan-input'] + ']');
+    if (props['data-edit-row']) attrs.push('[data-edit-row=' + props['data-edit-row'] + ']');
+    if (props['data-edit-key']) attrs.push('[data-edit-key=' + props['data-edit-key'] + ']');
+    if (props['data-edit-list']) attrs.push('[data-edit-list=' + props['data-edit-list'] + ']');
+    if (props['data-edit-summary']) attrs.push('[data-edit-summary=' + props['data-edit-summary'] + ']');
+    if (props['data-edit-search']) attrs.push('[data-edit-search=' + props['data-edit-search'] + ']');
+    if (props['data-edit-select']) attrs.push('[data-edit-select=' + props['data-edit-select'] + ']');
+    if (props['data-editor-preset']) attrs.push('[data-editor-preset=' + props['data-editor-preset'] + ']');
+    if (props['data-changed']) attrs.push('[data-changed=' + props['data-changed'] + ']');
+    if (props['aria-checked']) attrs.push('[aria-checked=' + props['aria-checked'] + ']');
+    if (props['data-result']) attrs.push('[data-result=' + props['data-result'] + ']');
+    if (props['data-rollback-command']) attrs.push('[data-rollback-command=' + props['data-rollback-command'] + ']');
+    if (props['data-edit-summary-on']) attrs.push('[data-edit-summary-on=' + props['data-edit-summary-on'] + ']');
+    if (props['data-edit-summary-off']) attrs.push('[data-edit-summary-off=' + props['data-edit-summary-off'] + ']');
+    if (props['data-diff-lines']) attrs.push('[data-diff-lines=' + props['data-diff-lines'] + ']');
+    if (props['aria-selected']) attrs.push('[aria-selected=' + props['aria-selected'] + ']');
     if (typeof props.value === 'string') attrs.push('[value=' + props.value + ']');
     var line = pad + '<' + type + attrs.join('') + '>\n';
     var kids = props.children;

@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { runCheck } from './commands/check.ts';
 import { runApplyDeploy, runPlanDeploy } from './commands/deploy.ts';
 import { runMaskSkills } from './commands/mask.ts';
+import { runEdit, parseToggleArgs, type EditToggle } from './commands/edit.ts';
 import { runMcpSet } from './commands/mcp.ts';
 import { runSkillsCatalog, runSkillsGrant, runSkillsRevoke, runSkillsUndo } from './commands/skills.ts';
 import { runApply, runDiff, runPlan, runRollback } from './commands/write.ts';
@@ -32,6 +33,22 @@ export const EXIT_USAGE = 2;
 
 export const COMMANDS = ['check', 'plan', 'apply', 'diff', 'rollback', 'mask', 'mcp', 'skills'] as const;
 export type Command = (typeof COMMANDS)[number];
+
+/** One `edit` call, sharing the flag plumbing of the other write commands. */
+function runEditEdit(options: CliOptions, env: NodeJS.ProcessEnv, apply: boolean): number {
+  return runEdit({
+    profile: options.profile,
+    preset: options.preset,
+    mcp: options.mcpState,
+    servers: options.serverToggles,
+    skills: options.skillToggles,
+    targetCopy: options.targetCopy,
+    iKnow: options.iKnow,
+    apply,
+    format: options.format,
+    env,
+  });
+}
 
 const USAGE = `dsh-control — управление возможностями агентских пресетов DSH
 
@@ -110,7 +127,7 @@ export type McpSubcommand = 'set';
 /** Subcommands of `skills`. */
 export type SkillsSubcommand = 'catalog' | 'grant' | 'revoke' | 'undo';
 /** Subcommands of `plan` / `apply`; null means the intent-driven base command. */
-export type PlanSubcommand = 'deploy';
+export type PlanSubcommand = 'deploy' | 'edit';
 
 export type CliOptions = {
   command: Command | null;
@@ -151,6 +168,12 @@ export type CliOptions = {
   mode: string | null;
   /** `skills undo`: explicit manifest file. */
   manifest: string | null;
+  /** `edit`: whole MCP switch, `on` | `off`. */
+  mcpState: string | null;
+  /** `edit --server name=on|off` (repeatable). */
+  serverToggles: EditToggle[];
+  /** `edit --skill name=on|off` (repeatable). */
+  skillToggles: EditToggle[];
   help: boolean;
   version: boolean;
   error: string | null;
@@ -190,6 +213,9 @@ export function parseArgs(argv: string[]): CliOptions {
     from: null,
     mode: null,
     manifest: null,
+    mcpState: null,
+    serverToggles: [],
+    skillToggles: [],
     help: false,
     version: false,
     error: null,
@@ -239,6 +265,19 @@ export function parseArgs(argv: string[]): CliOptions {
       options.pnpmFlags.push(value);
       continue;
     }
+    // `edit` switches: `--server name=on|off` and `--skill name=on|off`, in both
+    // the `name=value` and the two-token `name value` spelling.
+    if (arg === '--server' || arg === '--skill') {
+      const parsed = parseToggleArgs(argv, index + 1);
+      if ('error' in parsed) {
+        options.error = `${arg}: ${parsed.error}`;
+        return options;
+      }
+      index += parsed.consumed;
+      if (arg === '--server') options.serverToggles.push(parsed.toggle);
+      else options.skillToggles.push(parsed.toggle);
+      continue;
+    }
     const repeatable: [string, 'addDirs' | 'removeDirs'][] = [
       ['--add', 'addDirs'],
       ['--remove', 'removeDirs'],
@@ -256,7 +295,18 @@ export function parseArgs(argv: string[]): CliOptions {
     }
     const valued: [
       string,
-      'intent' | 'targetCopy' | 'to' | 'preset' | 'ledger' | 'allow' | 'state' | 'skill' | 'from' | 'mode' | 'manifest',
+      | 'intent'
+      | 'targetCopy'
+      | 'to'
+      | 'preset'
+      | 'ledger'
+      | 'allow'
+      | 'state'
+      | 'skill'
+      | 'from'
+      | 'mode'
+      | 'manifest'
+      | 'mcpState',
     ][] = [
       ['--intent', 'intent'],
       ['--target-copy', 'targetCopy'],
@@ -269,6 +319,7 @@ export function parseArgs(argv: string[]): CliOptions {
       ['--from', 'from'],
       ['--mode', 'mode'],
       ['--manifest', 'manifest'],
+      ['--mcp', 'mcpState'],
     ];
     const matched = valued.find(([flag]) => arg === flag || arg.startsWith(`${flag}=`));
     if (matched !== undefined) {
@@ -375,9 +426,18 @@ export function parseArgs(argv: string[]): CliOptions {
       options.command = head;
       return rejectPnpmFlags(options);
     }
-    if (positionals[1] !== 'deploy') {
-      options.error = `неизвестная подкоманда ${head}: "${positionals[1]}" (ожидается deploy)`;
+    if (positionals[1] !== 'deploy' && positionals[1] !== 'edit') {
+      options.error = `неизвестная подкоманда ${head}: "${positionals[1]}" (ожидается deploy или edit)`;
       return options;
+    }
+    if (positionals[1] === 'edit') {
+      if (positionals.length > 2) {
+        options.error = `лишний аргумент: "${positionals[2]}"`;
+        return options;
+      }
+      options.command = head;
+      options.subcommand = 'edit';
+      return rejectPnpmFlags(options);
     }
     if (positionals.length > 2) {
       options.error = `лишний аргумент: "${positionals[2]}"`;
@@ -465,13 +525,14 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
         env,
       });
     case 'plan':
+      if (options.subcommand === 'edit') return runEditEdit(options, env, false);
       return options.subcommand === 'deploy'
         ? runPlanDeploy({ ...writeOptions, env })
         : runPlan(writeOptions);
     case 'apply':
-      return options.subcommand === 'deploy'
-        ? runApplyDeploy({ ...writeOptions, env })
-        : runApply(writeOptions);
+      if (options.subcommand === 'deploy') return runApplyDeploy({ ...writeOptions, env });
+      if (options.subcommand === 'edit') return runEditEdit(options, env, true);
+      return runApply(writeOptions);
     case 'diff':
       return runDiff(writeOptions);
     case 'rollback':

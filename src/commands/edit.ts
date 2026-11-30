@@ -1,0 +1,533 @@
+/**
+ * `edit` — one batch of changes to one preset, applied as a whole.
+ *
+ * The editor in the panel is a grid of switches, so the CLI underneath it must
+ * not be a sequence of single-purpose commands: a person turning MCP off and two
+ * skills on expects *one* plan, *one* diff, *one* backup and *one* undo. This
+ * command composes the already-tested plans of the write layer:
+ *
+ *   - MCP: `--mcp on|off` rewrites the preset's `deny` as a whole;
+ *     `--server <name>=on|off` adds or removes that server's pattern
+ *     (`mcp__<server>__*`), which the plugin matches against tool names, so a
+ *     single server can stay masked while the rest is open;
+ *   - skills: `--skill <name>=on|off` lifts or writes the mask stub, and making a
+ *     skill reachable appends its pool directory to `customSkillDirs`;
+ *   - everything lands in one patch edit plus a list of file steps, and a repeat
+ *     with the same values reports `idempotent: true` with an empty diff.
+ *
+ * Plan by default; `--apply` adds the usual chain — gate, atomic commit with a
+ * rotated backup, sha256 before/after, and an undo manifest that also names the
+ * files and directories the change created or removed.
+ *
+ * @module dsh-control/commands/edit
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+
+import { planDiff, planReport } from '../lib/plan-report.ts';
+import { readMcpPolicy, type McpPolicyFacts } from '../lib/mcp-policy.ts';
+import { applyOps, type WriteOp, type OpOutcome } from '../lib/ops.ts';
+import { type Env } from '../lib/paths.ts';
+import { resolveReadTarget, resolveWriteTarget, TargetError } from '../lib/target.ts';
+import { validatePatch, type ValidationResult } from '../lib/validate.ts';
+import { commitPatch, sha256File } from '../lib/write.ts';
+import {
+  maskDirFor,
+  maskStubPath,
+  renderMaskStub,
+  resolvePoolDir,
+  readPresetSkillState,
+} from '../lib/skill-mask.ts';
+import { runFileSteps, type FileRun, type FileStep } from '../lib/skill-controls.ts';
+import { collectSkillUniverse } from '../lib/skill-catalog.ts';
+import { writeManifest } from '../lib/undo.ts';
+import type { EngineRun } from '../lib/compose.ts';
+
+export const EXIT_OK = 0;
+export const EXIT_ERROR = 1;
+export const EXIT_USAGE = 2;
+
+/** One switch the editor turned. */
+export type EditToggle = { name: string; value: boolean };
+
+export type EditOptions = {
+  profile: string;
+  preset: string | null;
+  /** `on` | `off` | `null` (leave MCP alone). */
+  mcp: string | null;
+  servers: EditToggle[];
+  skills: EditToggle[];
+  targetCopy: string | null;
+  iKnow?: boolean;
+  apply?: boolean;
+  format?: 'table' | 'json';
+  env?: Env;
+  enginePath?: string | null;
+  runEngine?: EngineRun;
+  tmpDir?: string;
+  timeoutMs?: number;
+  now?: () => Date;
+  rename?: (from: string, to: string) => void;
+};
+
+/** State of one switch before and after the edit. */
+export type SwitchLine = { name: string; before: boolean; after: boolean };
+
+export type EditPlan = {
+  preset: string;
+  mcp: {
+    /** `hidden` when the whole MCP surface is denied, `available` otherwise. */
+    before: 'hidden' | 'available';
+    after: 'hidden' | 'available';
+    denyBefore: string[] | null;
+    denyAfter: string[] | null;
+  };
+  servers: SwitchLine[];
+  skills: SwitchLine[];
+  /** Patch text after every op was applied, for the diff. */
+  text: string;
+  outcomes: OpOutcome[];
+  steps: FileStep[];
+  changes: { kind: 'patch' | 'file' | 'dir'; summary: string }[];
+  notes: string[];
+  warnings: string[];
+  changed: boolean;
+};
+
+function writeOut(text: string): void {
+  process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
+}
+
+function writeErr(text: string): void {
+  process.stderr.write(text.endsWith('\n') ? text : `${text}\n`);
+}
+
+function isUsageError(error: unknown): boolean {
+  if (error instanceof TargetError) return true;
+  if (error instanceof Error) {
+    return ['McpControlError', 'OpError', 'YamlError', 'PathError', 'SkillControlError'].includes(error.name);
+  }
+  return false;
+}
+
+/** `on`/`off` (and the usual synonyms) as a boolean. */
+export function parseToggle(raw: string): boolean | null {
+  const value = raw.trim().toLowerCase();
+  if (['on', 'true', '1', 'yes', 'вкл', 'да'].includes(value)) return true;
+  if (['off', 'false', '0', 'no', 'выкл', 'нет'].includes(value)) return false;
+  return null;
+}
+
+/**
+ * Parse `--server name=on` and the two-token `--server name on` form.
+ * @param argv - arguments after the flag, in order.
+ * @param index - index of the first argument after the flag.
+ * @returns the toggle and how many tokens were consumed.
+ */
+export function parseToggleArgs(argv: string[], index: number): { toggle: EditToggle; consumed: number } | { error: string } {
+  const name = (argv[index] ?? '').trim();
+  if (name.length === 0) return { error: 'нужно имя: --server <name>=on|off' };
+  const equal = name.indexOf('=');
+  if (equal > 0) {
+    const value = parseToggle(name.slice(equal + 1));
+    if (value === null) return { error: `непонятное значение "${name.slice(equal + 1)}": нужно on|off` };
+    return { toggle: { name: name.slice(0, equal), value }, consumed: 1 };
+  }
+  const value = parseToggle(argv[index + 1] ?? '');
+  if (value === null) return { error: `непонятное значение "${argv[index + 1] ?? ''}": нужно on|off` };
+  return { toggle: { name, value }, consumed: 2 };
+}
+
+/** Whole-surface pattern the plugin expands; a policy carries these as written. */
+const WHOLE_MCP = ['$mcp', 'mcp__*'];
+
+/** The pattern that masks exactly one server. */
+export function serverPattern(server: string): string {
+  return `mcp__${server}__*`;
+}
+
+/**
+ * Compute the new `deny` list of a preset.
+ *
+ * `off` writes the whole-surface alias and drops the per-server patterns it
+ * already covers; `on` removes every whole-surface spelling and then applies the
+ * per-server switches. An empty result deletes the key instead of writing `[]`.
+ * @param current - the `deny` list as it is now (`null` when the preset has no policy).
+ * @param options - the switches.
+ * @returns the new list, or `null` to remove the key.
+ */
+export function nextDeny(
+  current: string[] | null,
+  options: { mcp: boolean | null; servers: EditToggle[] },
+): string[] | null {
+  const base = current === null ? [] : [...current];
+  const isWhole = (pattern: string): boolean => WHOLE_MCP.includes(pattern);
+  let list = base.filter((pattern) => !isWhole(pattern));
+  if (options.mcp === false) {
+    return ['$mcp'];
+  }
+  for (const server of options.servers) {
+    const pattern = serverPattern(server.name);
+    const present = list.includes(pattern);
+    if (!server.value && !present) list.push(pattern);
+    if (server.value && present) list = list.filter((entry) => entry !== pattern);
+  }
+  return list.length === 0 ? null : list;
+}
+
+/** One op that writes the whole deny list (or removes the key). */
+function denyOps(preset: string, next: string[] | null): WriteOp[] {
+  if (next === null) {
+    return [{ op: 'removeConfigKey', scope: 'top-level', row: 'tool-visibility', path: ['policies', preset] }];
+  }
+  return [{ op: 'setTopLevelRowConfigField', row: 'tool-visibility', path: ['policies', preset, 'deny'], value: next }];
+}
+
+/** Whether a deny list closes the whole MCP surface (`$mcp` or `mcp__*`). */
+function deniesWholeMcp(deny: string[] | null): boolean {
+  return deny !== null && deny.some((pattern) => WHOLE_MCP.includes(pattern));
+}
+
+/** Everything the preset's pools make reachable, as absolute directories. */
+function presetDirs(patchText: string, preset: string, profileDir: string, env: Env): string[] {
+  const state = readPresetSkillState(patchText, preset);
+  return state.dirs.map((dir) => resolvePoolDir(dir, { profileDir, env }));
+}
+
+/**
+ * Build one plan out of every switch.
+ * @param options - the request, resolved against a target.
+ * @returns the plan and the text it produces.
+ */
+export function buildEditPlan(options: {
+  patchText: string;
+  preset: string;
+  mcp: boolean | null;
+  servers: EditToggle[];
+  skills: EditToggle[];
+  profileDir: string;
+  env: Env;
+}): EditPlan {
+  const notes: string[] = [];
+  const warnings: string[] = [];
+  const changes: EditPlan['changes'] = [];
+  const steps: FileStep[] = [];
+  const outcomes: OpOutcome[] = [];
+  let text = options.patchText;
+
+  const facts: McpPolicyFacts = readMcpPolicy(text, options.preset);
+  const denyBefore = facts.entry === null ? null : [...facts.entry.deny];
+  const mcpBefore = deniesWholeMcp(denyBefore);
+  const mcpSwitch = options.mcp === null ? mcpBefore : options.mcp;
+  const next = nextDeny(denyBefore, { mcp: options.mcp, servers: options.servers });
+  const denyChanged = JSON.stringify(next) !== JSON.stringify(denyBefore);
+  if (denyChanged) {
+    const applied = applyOps(text, denyOps(options.preset, next), { label: 'edit' });
+    if (!applied.ok) {
+      const failed = applied.outcomes.find((outcome) => outcome.status === 'error');
+      throw new TargetError('OP_FAILED', `${failed?.op ?? 'op'}: ${failed?.message ?? 'не применено'}`);
+    }
+    text = applied.text;
+    outcomes.push(...applied.outcomes);
+    changes.push({
+      kind: 'patch',
+      summary:
+        next === null
+          ? 'политика пресета снимется: ключ policies.<preset> удаляется'
+          : `deny станет: ${JSON.stringify(next)}`,
+    });
+  }
+
+  /** Whether one server's tools reach the model under a given deny list. */
+  const serverOn = (deny: string[] | null, name: string): boolean =>
+    deny === null || (!deniesWholeMcp(deny) && !deny.includes(serverPattern(name)));
+  const serverLines: SwitchLine[] = [];
+  void mcpSwitch;
+
+  const maskRoot = maskDirFor(options.profileDir, options.preset);
+  const dirs = presetDirs(text, options.preset, options.profileDir, options.env);
+  const universe = collectSkillUniverse(options.env);
+  const skillLines: SwitchLine[] = [];
+  for (const skill of options.skills) {
+    const stub = maskStubPath(options.profileDir, options.preset, skill.name);
+    const maskedBefore = fs.existsSync(stub);
+    if (!skill.value) {
+      if (!maskedBefore) {
+        steps.push({ kind: 'mkdir', path: path.dirname(stub) });
+        steps.push({ kind: 'write', path: stub, content: renderMaskStub(skill.name) });
+        changes.push({ kind: 'file', summary: `заглушка маски: ${stub}` });
+      }
+      skillLines.push({ name: skill.name, before: !maskedBefore, after: false });
+      continue;
+    }
+    // Turning a skill on: lift the mask, and make it reachable when it only
+    // lives in another preset's pool.
+    if (maskedBefore) {
+      steps.push({ kind: 'remove', path: stub, recursive: true, content: [] });
+      changes.push({ kind: 'file', summary: `удаляется заглушка маски: ${stub}` });
+      // A mask directory that holds nothing but the stub is left empty and would
+      // stay behind as debris; drop it together with the stub.
+      const dir = path.dirname(stub);
+      try {
+        if (fs.readdirSync(dir).length === 1) {
+          steps.push({ kind: 'remove', path: dir, recursive: true, content: [] });
+          changes.push({ kind: 'dir', summary: `удаляется пустой каталог маски: ${dir}` });
+        }
+      } catch {
+        // The directory is already gone or unreadable: the stub step is enough.
+      }
+    }
+    const reachable = dirs.some((dir) => fs.existsSync(path.join(dir, skill.name)));
+    if (!reachable) {
+      const elsewhere = (universe.get(skill.name) ?? []).map((entry) => entry.dir);
+      const pool = elsewhere.find((dir) => dir.includes(`${path.sep}skill-pools${path.sep}`)) ?? elsewhere[0];
+      if (pool === undefined) {
+        warnings.push(`скилл "${skill.name}" не найден ни в одном каталоге: снимается только маска`);
+      } else {
+        const nextDirs = [...new Set([...readPresetSkillState(text, options.preset).dirs, pool])];
+        const applied = applyOps(text, [{ op: 'setPresetSkillDirs', preset: options.preset, dirs: nextDirs }], { label: 'edit' });
+        if (applied.ok) {
+          text = applied.text;
+          outcomes.push(...applied.outcomes);
+          changes.push({ kind: 'patch', summary: `в customSkillDirs добавляется ${pool}` });
+        } else {
+          warnings.push(`каталог ${pool} не добавлен: ${applied.outcomes.find((o) => o.status === 'error')?.message ?? 'ошибка'}`);
+        }
+      }
+    }
+    skillLines.push({ name: skill.name, before: !maskedBefore && reachable, after: true });
+    void maskRoot;
+  }
+
+  const factsAfter = readMcpPolicy(text, options.preset);
+  const denyAfter = factsAfter.entry === null ? null : [...factsAfter.entry.deny];
+  const mcpAfter = deniesWholeMcp(denyAfter);
+  for (const server of options.servers) {
+    serverLines.push({
+      name: server.name,
+      before: serverOn(denyBefore, server.name),
+      after: serverOn(denyAfter, server.name),
+    });
+  }
+  const changed = text !== options.patchText || steps.length > 0;
+  return {
+    preset: options.preset,
+    mcp: {
+      before: mcpBefore ? 'hidden' : 'available',
+      after: mcpAfter ? 'hidden' : 'available',
+      denyBefore,
+      denyAfter,
+    },
+    servers: serverLines,
+    skills: skillLines,
+    text,
+    outcomes,
+    steps,
+    changes,
+    notes,
+    warnings,
+    changed,
+  };
+}
+
+function printPlan(plan: EditPlan, diff: string, target: { patchPath: string; live: boolean }): void {
+  writeOut(`preset       ${plan.preset}`);
+  writeOut(`target       ${target.patchPath}${target.live ? ' (LIVE, --i-know)' : ' (копия)'}`);
+  writeOut(`mode         plan (ничего не записано; запись только с --apply)`);
+  writeOut(`mcp          ${plan.mcp.before === 'hidden' ? 'скрыт' : 'доступен'} → ${plan.mcp.after === 'hidden' ? 'скрыт' : 'доступен'}`);
+  writeOut(`deny before  ${plan.mcp.denyBefore === null ? '(политики нет)' : JSON.stringify(plan.mcp.denyBefore)}`);
+  writeOut(`deny after   ${plan.mcp.denyAfter === null ? '(политики нет)' : JSON.stringify(plan.mcp.denyAfter)}`);
+  for (const server of plan.servers) {
+    writeOut(`server       ${server.name}: ${server.before ? 'on' : 'off'} → ${server.after ? 'on' : 'off'}`);
+  }
+  for (const skill of plan.skills) {
+    writeOut(`skill        ${skill.name}: ${skill.before ? 'on' : 'off'} → ${skill.after ? 'on' : 'off'}`);
+  }
+  for (const note of plan.notes) writeOut(`note         ${note}`);
+  for (const warning of plan.warnings) writeOut(`warning      ${warning}`);
+  writeOut('');
+  writeOut('ops');
+  writeOut(plan.outcomes.length === 0 ? 'unchanged  (писать нечего)' : plan.outcomes.map((o) => `${o.status}  ${o.op}  ${o.target}`).join('\n'));
+  if (plan.steps.length > 0) {
+    writeOut('');
+    writeOut('files');
+    for (const step of plan.steps) {
+      writeOut(step.kind === 'write' ? `write  ${step.path}` : step.kind === 'mkdir' ? `mkdir  ${step.path}` : `${step.kind}  ${step.path}`);
+    }
+  }
+  writeOut('');
+  writeOut('file diff');
+  writeOut(diff === '' ? '(нет изменений: файл уже в этом состоянии)' : diff);
+}
+
+/** `plan edit` / `apply edit` with the same syntax. */
+export function runEdit(options: EditOptions): number {
+  const format = options.format ?? 'table';
+  const apply = options.apply === true;
+  const env = options.env ?? process.env;
+  try {
+    const preset = (options.preset ?? '').trim();
+    if (preset.length === 0) throw new TargetError('PRESET_REQUIRED', 'нужен --preset <id>');
+    if (options.mcp !== null && parseToggle(options.mcp) === null) {
+      throw new TargetError('MCP_VALUE', 'нужен --mcp on|off');
+    }
+    const mcp = options.mcp === null ? null : parseToggle(options.mcp);
+
+    const target = apply
+      ? resolveWriteTarget({
+          profile: options.profile,
+          ...(options.env === undefined ? {} : { env }),
+          targetCopy: options.targetCopy,
+          iKnow: options.iKnow === true,
+        })
+      : resolveReadTarget({ profile: options.profile, ...(options.env === undefined ? {} : { env }), targetCopy: options.targetCopy });
+    const beforeText = fs.readFileSync(target.patchPath, 'utf8');
+
+    const plan = buildEditPlan({
+      patchText: beforeText,
+      preset,
+      mcp,
+      servers: options.servers,
+      skills: options.skills,
+      profileDir: target.dir,
+      env,
+    });
+    const diff = planDiff(beforeText, plan.text, target.patchPath);
+    const idempotent = plan.text === beforeText && plan.steps.length === 0;
+
+    if (!apply) {
+      if (format === 'json') {
+        const report = planReport({
+          command: 'edit',
+          profile: options.profile,
+          patchPath: target.patchPath,
+          live: target.live,
+          target: { preset, action: 'edit', mcp: plan.mcp, servers: plan.servers, skills: plan.skills },
+          changes: plan.changes,
+          diff,
+          notes: plan.notes,
+          warnings: plan.warnings,
+          ops: plan.outcomes,
+          changed: !idempotent,
+          steps: plan.steps.map((step) => ({ kind: step.kind, path: 'path' in step ? step.path : '' })),
+          sha256Before: target.sha256,
+          sha256After: sha256File(target.patchPath),
+        });
+        // The editor reads these four blocks directly, so they are top level:
+        // the switches before/after, the diff, and what would be written where.
+        const files = plan.steps.filter((step) => step.kind !== 'mkdir').map((step) => ('path' in step ? step.path : ''));
+        const dirs = plan.steps.filter((step) => step.kind === 'mkdir').map((step) => ('path' in step ? step.path : ''));
+        const shaped = {
+          ...report,
+          mcp: plan.mcp,
+          servers: plan.servers,
+          skills: plan.skills,
+          idempotent,
+          wouldWrite: {
+            ...report.wouldWrite,
+            files,
+            dirs: [...report.wouldWrite.dirs, ...dirs],
+          },
+        };
+        writeOut(JSON.stringify(shaped, null, 2));
+        return EXIT_OK;
+      }
+      printPlan(plan, diff, target);
+      return EXIT_OK;
+    }
+
+    const validation: ValidationResult = validatePatch({
+      profile: options.profile,
+      profileDir: target.dir,
+      patchText: plan.text,
+      ...(options.env === undefined ? {} : { env }),
+      ...(options.enginePath === undefined ? {} : { enginePath: options.enginePath }),
+      ...(options.runEngine === undefined ? {} : { runEngine: options.runEngine }),
+      ...(options.tmpDir === undefined ? {} : { tmpDir: options.tmpDir }),
+      ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+    });
+    if (!validation.ok) {
+      for (const note of validation.diagnostics) writeErr(`note: ${note}`);
+      for (const error of validation.errors) writeErr(`gate: ${error}`);
+      writeErr('error: гейт валидации не пройден: файл не изменён');
+      return EXIT_USAGE;
+    }
+
+    const commit = plan.text === beforeText ? null : commitPatch(target.patchPath, plan.text, {
+      ...(options.now === undefined ? {} : { now: options.now }),
+      ...(options.rename === undefined ? {} : { rename: options.rename }),
+    });
+    const fileRun: FileRun = plan.steps.length === 0 ? { createdDirs: [], createdFiles: [], removed: [] } : runFileSteps(plan.steps);
+    const sha256After = commit === null ? sha256File(target.patchPath) : commit.sha256After;
+
+    const manifest = commit === null && plan.steps.length === 0
+      ? null
+      : writeManifest(
+          target.dir,
+          {
+            command: 'edit',
+            profile: options.profile,
+            createdAt: (options.now ?? (() => new Date()))().toISOString(),
+            roots: [target.dir],
+            patch: {
+              path: target.patchPath,
+              backup: commit?.backup ?? null,
+              sha256Before: target.sha256,
+              sha256After,
+            },
+            createdDirs: fileRun.createdDirs,
+            createdFiles: fileRun.createdFiles,
+            removed: fileRun.removed.map((entry) => ({ path: entry.path, files: entry.content })),
+          },
+          options.now === undefined ? {} : { now: options.now },
+        );
+
+    if (format === 'json') {
+      writeOut(JSON.stringify({
+        command: 'edit',
+        readOnly: false,
+        applied: !idempotent,
+        profile: options.profile,
+        target: target.patchPath,
+        live: target.live,
+        preset,
+        action: 'edit',
+        mcp: plan.mcp,
+        servers: plan.servers,
+        skills: plan.skills,
+        changed: !idempotent,
+        idempotent,
+        diff: diff === '' ? null : diff,
+        changes: plan.changes,
+        ops: plan.outcomes,
+        backup: commit?.backup ?? null,
+        manifest,
+        gate: {
+          dumpConfig: validation.gate.dumpConfig,
+          dumpConfigSchema: validation.gate.dumpConfigSchema,
+          treeRows: validation.gate.treeRows,
+        },
+        sha256Before: target.sha256,
+        sha256After,
+        notes: plan.notes,
+        warnings: plan.warnings,
+      }, null, 2));
+      return EXIT_OK;
+    }
+
+    writeOut(`profile       ${options.profile}`);
+    writeOut(`target        ${target.patchPath}${target.live ? ' (LIVE)' : ' (копия)'}`);
+    writeOut(`applied       ${idempotent ? 'no (изменений нет)' : 'yes'}`);
+    writeOut(`mcp           ${plan.mcp.before === 'hidden' ? 'скрыт' : 'доступен'} → ${plan.mcp.after === 'hidden' ? 'скрыт' : 'доступен'}`);
+    for (const skill of plan.skills) writeOut(`skill         ${skill.name}: ${skill.before ? 'on' : 'off'} → ${skill.after ? 'on' : 'off'}`);
+    writeOut(`backup        ${commit?.backup ?? '(не создавалась: писать нечего)'}`);
+    writeOut(`manifest      ${manifest ?? '(не создавался)'}`);
+    writeOut(`sha256        ${String(target.sha256)} → ${String(sha256After)}`);
+    return EXIT_OK;
+  } catch (error) {
+    writeErr(`error: ${error instanceof Error ? error.message : String(error)}`);
+    return isUsageError(error) ? EXIT_USAGE : EXIT_ERROR;
+  }
+}

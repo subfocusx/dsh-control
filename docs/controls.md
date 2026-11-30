@@ -84,6 +84,45 @@
 что нужно панели. Копийный запрет остаётся на пути записи (`--apply` без `--i-know` в
 живой профиль по-прежнему отказ).
 
+## Пакетная правка: `edit`
+
+Экран «Настроить» — это сетка тумблеров, поэтому под ним одна команда на весь набор
+переключателей, а не серия одиночных действий:
+
+```bash
+dsh-control plan  edit --preset researcher --mcp on --server bitwarden=off --skill copywriting=on
+dsh-control apply edit --preset researcher --mcp on --server bitwarden=off --skill copywriting=on
+```
+
+* `--mcp on|off` — весь MCP-доступ пресета: `off` пишет `deny: ["$mcp"]`, `on` убирает
+  `$mcp` (и пустой `deny` удаляет ключ, а не оставляет `[]`);
+* `--server <name>=on|off` (можно `--server <name> <on|off>`) — один сервер: политика
+  получает `mcp__<name>__*`, а плагин матчит его как glob по именам инструментов
+  (`plugin/src/glob.ts`), поэтому можно открыть MCP и оставить один сервер скрытым;
+  при `--mcp off` построчные шаблоны снимаются — `$mcp` их и так покрывает;
+* `--skill <name>=on|off` — `off` пишет заглушку маски, `on` снимает её, а если скилл
+  лежит только в чужом пуле, добавляет каталог в `customSkillDirs`;
+* всё это **один** план: один дифф патча, один список файловых операций, одна резервная
+  копия, один манифест отката. Повтор с теми же значениями печатает «изменений нет»
+  (`idempotent: true`) и не создаёт бэкап.
+
+JSON того же вида, что у остальных планов, плюс четыре блока, которые читает экран:
+
+```json
+{
+  "readOnly": true,
+  "idempotent": false,
+  "mcp": { "before": "hidden", "after": "available", "denyBefore": ["$mcp"], "denyAfter": ["mcp__bitwarden__*"] },
+  "servers": [{ "name": "bitwarden", "before": false, "after": false }],
+  "skills": [{ "name": "copywriting", "before": false, "after": true }],
+  "diff": "--- … (current)\n+++ … (planned)\n@@ …",
+  "wouldWrite": { "files": ["…/skill-masks/chief/alpha/SKILL.md"], "dirs": [], "patchLines": 2, "added": 1, "removed": 1 }
+}
+```
+
+`apply edit --format json` добавляет `applied`, `backup`, `manifest`, `sha256Before`,
+`sha256After` и `gate`; ошибка гейта печатается как обычно и ничего не записывает.
+
 ## Откат: патч и диск
 
 `rollback` возвращает **файл** патча побайтово, но не созданные каталоги и файлы. Поэтому

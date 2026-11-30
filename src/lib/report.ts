@@ -69,6 +69,11 @@ export type SkillsReport = {
   hiddenByPolicy: string[];
   /** Skill count per root/provider that contributed. */
   sourceCounts: Record<string, number>;
+  /**
+   * Every skill the editor may offer for this preset, with its state: on, masked
+   * or present but outside the preset's pools. Absent in older reports.
+   */
+  catalog?: { name: string; state: 'enabled' | 'masked' | 'unavailable'; dirs: { dir: string; kind: string }[] }[];
 };
 
 export type ToolsReport = {

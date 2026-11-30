@@ -447,3 +447,149 @@ export function runPlanQuery(request: PlanRequest, deps: BridgeDeps = {}): Promi
   if (!built.ok) return Promise.resolve(built);
   return runInvocation(built.invocation, 'план', deps.timeoutMs ?? PLAN_TIMEOUT_MS, deps);
 }
+
+/* ------------------------------------------------------------------- edit */
+
+/** One switch of the editor: a server or a skill, with the state it should have. */
+export type EditSwitch = { name: string; value: boolean };
+
+/**
+ * A batch of switches for one preset, as the editor sends it.
+ *
+ * Nothing here is an argv: the bridge turns the request into flags itself, so a
+ * new switch is a deliberate edit on this side too.
+ */
+export type EditRequest = {
+  preset: string;
+  /** `on` | `off` | null (leave MCP alone). */
+  mcp?: string | null;
+  servers?: EditSwitch[];
+  skills?: EditSwitch[];
+};
+
+/** Names the editor may send: preset ids, server ids and skill names. */
+const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+function switchArgs(flag: string, switches: EditSwitch[] | undefined): { ok: true; args: string[] } | BridgeFailure {
+  const args: string[] = [];
+  for (const entry of switches ?? []) {
+    const name = String(entry?.name ?? '').trim();
+    if (!NAME_PATTERN.test(name)) {
+      return {
+        ok: false,
+        error: { code: 'bad-name', message: `${flag}: недопустимое имя "${name}"`, command: `edit ${flag}` },
+      };
+    }
+    if (typeof entry.value !== 'boolean') {
+      return {
+        ok: false,
+        error: { code: 'bad-value', message: `${flag} ${name}: значение должно быть on или off`, command: `edit ${flag}` },
+      };
+    }
+    args.push(flag, `${name}=${entry.value ? 'on' : 'off'}`);
+  }
+  return { ok: true, args };
+}
+
+/**
+ * Parse `name=on,name2=off` into switches.
+ *
+ * The wire carries strings because the typert gateway refuses object parameters;
+ * this is the one place where the compact form becomes typed data again, and it
+ * rejects anything it does not understand instead of guessing.
+ * @param raw - the wire string, empty for "no switches".
+ * @returns the switches, or the reason the string is not one.
+ */
+export function parseSwitchList(raw: string): { ok: true; switches: EditSwitch[] } | { ok: false; message: string } {
+  const text = String(raw ?? '').trim();
+  if (text.length === 0) return { ok: true, switches: [] };
+  const switches: EditSwitch[] = [];
+  for (const part of text.split(',')) {
+    const item = part.trim();
+    if (item.length === 0) continue;
+    const equal = item.indexOf('=');
+    if (equal <= 0) return { ok: false, message: `ожидается name=on|off, получено "${item}"` };
+    const name = item.slice(0, equal).trim();
+    const state = item.slice(equal + 1).trim().toLowerCase();
+    if (!NAME_PATTERN.test(name)) return { ok: false, message: `недопустимое имя "${name}"` };
+    if (state !== 'on' && state !== 'off') return { ok: false, message: `для "${name}" ожидается on|off, получено "${state}"` };
+    switches.push({ name, value: state === 'on' });
+  }
+  return { ok: true, switches };
+}
+
+/**
+ * Build the argv of one batch edit.
+ *
+ * `apply` is the only difference between planning and writing: a plan gets
+ * `--format json` and nothing else, a write adds `--apply` and — when the profile
+ * is the live one — `--i-know`, because the CLI's copy-only guard exists for
+ * exactly this caller. The wire payload can never smuggle a flag: every argument
+ * here is built from a validated name and a boolean.
+ * @param request - the editor's batch.
+ * @param deps - bridge overrides; `apply` decides plan vs write.
+ * @returns the invocation, or the refusal.
+ */
+export function buildEditInvocation(
+  request: EditRequest,
+  deps: BridgeDeps & { apply?: boolean; iKnow?: boolean } = {},
+): { ok: true; invocation: CliInvocation } | BridgeFailure {
+  const preset = String(request.preset ?? '').trim();
+  if (!PRESET_PATTERN.test(preset)) {
+    return {
+      ok: false,
+      error: { code: 'bad-preset', message: `идентификатор пресета содержит недопустимые символы: "${preset}"`, command: 'edit' },
+    };
+  }
+  const mcp = request.mcp === undefined || request.mcp === null ? null : String(request.mcp).trim();
+  if (mcp !== null && mcp !== 'on' && mcp !== 'off') {
+    return {
+      ok: false,
+      error: { code: 'bad-mcp', message: `--mcp: ожидается on или off, получено "${mcp}"`, command: 'edit' },
+    };
+  }
+  const servers = switchArgs('--server', request.servers);
+  if (!servers.ok) return servers;
+  const skills = switchArgs('--skill', request.skills);
+  if (!skills.ok) return skills;
+
+  const located = resolveCliPath(deps);
+  if (!located.ok) return located;
+
+  const args = [deps.apply === true ? 'apply' : 'plan', 'edit', '--preset', preset];
+  if (mcp !== null) args.push('--mcp', mcp);
+  args.push(...servers.args, ...skills.args, '--format', 'json');
+  if (deps.apply === true) {
+    args.push('--apply');
+    if (deps.iKnow === true) args.push('--i-know');
+  }
+
+  return {
+    ok: true,
+    invocation: {
+      cli: located.cli,
+      argv: args,
+      command: `node ${located.cli} ${args.join(' ')}`,
+    },
+  };
+}
+
+/** Wall-clock budget of a batch edit: the apply path runs the validation gate. */
+export const EDIT_TIMEOUT_MS = 20_000;
+export const EDIT_APPLY_TIMEOUT_MS = 240_000;
+
+/**
+ * Run one batch edit and parse its JSON answer.
+ * @param request - the editor's batch.
+ * @param deps - bridge overrides; `apply` turns the plan into a write.
+ * @returns the bridge result with the edit document.
+ */
+export function runEditQuery(
+  request: EditRequest,
+  deps: BridgeDeps & { apply?: boolean; iKnow?: boolean } = {},
+): Promise<BridgeResult> {
+  const built = buildEditInvocation(request, deps);
+  if (!built.ok) return Promise.resolve(built);
+  const timeout = deps.timeoutMs ?? (deps.apply === true ? EDIT_APPLY_TIMEOUT_MS : EDIT_TIMEOUT_MS);
+  return runInvocation(built.invocation, deps.apply === true ? 'применение' : 'план', timeout, deps);
+}

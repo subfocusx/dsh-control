@@ -53,6 +53,15 @@ export type ScreenPreset = {
   declared: ScreenDeclared;
   measured: ScreenMeasured | null;
   mcpAvailability: McpAvailability;
+  /**
+   * What the editor screen needs beyond the table: the raw `deny` patterns of
+   * the preset's policy (so a per-server switch knows its own state) and the
+   * skill catalogue with each skill's state.
+   */
+  editor: {
+    deny: string[];
+    skills: { name: string; state: 'enabled' | 'masked' | 'unavailable' }[];
+  };
 };
 
 export type ScreenModel = {
@@ -112,6 +121,10 @@ export function toScreenPreset(preset: PresetReport): ScreenPreset {
             source: preset.measured.source,
           },
     mcpAvailability: mcpAvailabilityOf(preset),
+    editor: {
+      deny: [...preset.mcp.policy.raw],
+      skills: (preset.skills.catalog ?? []).map((entry) => ({ name: entry.name, state: entry.state })),
+    },
   };
 }
 
