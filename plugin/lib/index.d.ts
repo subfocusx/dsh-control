@@ -9,6 +9,12 @@ export type OnUnknown = 'ignore' | 'error' | 'match'
 export interface Policy {
   allow?: string[]
   deny?: string[]
+  /**
+   * Drop the MCP prompt sections (`mcp-resource-servers`, `mcp:<server>`) from
+   * this preset's system prompt. Undefined means automatic: true when `deny`
+   * closes the MCP surface (`$mcp` or a literal `mcp__*`).
+   */
+  stripMcpPromptSection?: boolean
 }
 
 export interface Config {

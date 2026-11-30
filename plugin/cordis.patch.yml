@@ -19,7 +19,11 @@
 #
 # `$mcp` is a service alias: it expands to `mcp__*` plus the three native MCP
 # resource tools (`list_mcp_resources`, `list_mcp_resource_templates`,
-# `read_mcp_resource`), so the role really sees no MCP at all.
+# `read_mcp_resource`), so the role really sees no MCP at all. A policy whose
+# `deny` closes the MCP surface also drops the MCP prose from that agent's system
+# prompt (sections `mcp-resource-servers` and `mcp:<server>`); set
+# `stripMcpPromptSection: false` on the policy to keep the text, or `true` to
+# drop it without a MCP denial.
 #
 # The empty map below means "nothing masked": the plugin mounts and observes
 # `agent/created` but applies no restriction until a policy names a preset.

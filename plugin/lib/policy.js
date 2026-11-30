@@ -18,6 +18,12 @@ import { matchesAny } from './glob.js'
                   
                                                                           
                  
+     
+                                                                            
+                                                                                 
+                                         
+     
+                                 
  
 
 /** The object handed to `agent.ctx.tools.restrict()`. */
@@ -113,6 +119,37 @@ export function expandPatterns(patterns                   )           {
     else expanded.push(...replacement)
   }
   return expanded
+}
+
+/**
+ * Whether a `deny` list closes the whole MCP *server* surface.
+ *
+ * `$mcp` expands to `mcp__*` plus the three native resource tools, so the
+ * expanded list is what decides: a literal `mcp__*` and an alias that stands
+ * for it are the same thing here. A narrower pattern (`mcp__bitwarden`) leaves
+ * MCP partly reachable and is not a whole-surface denial.
+ * @param deny - `deny` list as written in the policy.
+ * @returns whether the role is meant to have no MCP at all.
+ */
+export function deniesWholeMcpSurface(deny                               )          {
+  if (deny === undefined || deny.length === 0) return false
+  return expandPatterns(deny).includes('mcp__*')
+}
+
+/**
+ * Resolve the policy's `stripMcpPromptSection`.
+ *
+ * The prompt sections about MCP resources are prose pointing at tools; they
+ * only make sense while those tools are reachable. So the default follows the
+ * mask: a preset whose `deny` closes the MCP surface loses the sections, and a
+ * preset without such a denial (or with `$mcp` merely in `allow`) keeps them.
+ * An explicit boolean in the policy always wins.
+ * @param policy - one validated policy row.
+ * @returns whether this preset's agents strip the MCP prompt sections.
+ */
+export function shouldStripMcpPromptSection(policy        )          {
+  if (policy.stripMcpPromptSection !== undefined) return policy.stripMcpPromptSection
+  return deniesWholeMcpSurface(policy.deny)
 }
 
 /** One alias used by a policy list, with the patterns it stood for. */
@@ -227,6 +264,10 @@ export function normalizeConfig(raw         )         {
         const deny = entry.deny.filter((item)                 => typeof item === 'string')
         if (deny.length > 0) policy.deny = deny
       }
+      // Tri-state: only a real boolean is kept, so `undefined` stays "automatic".
+      if (typeof entry.stripMcpPromptSection === 'boolean') {
+        policy.stripMcpPromptSection = entry.stripMcpPromptSection
+      }
       policies[preset] = policy
     }
   }
@@ -261,6 +302,9 @@ export function validatePolicies(policies                        )              
     }
     if (policy.deny !== undefined && !isNameList(policy.deny)) {
       problems.push({ preset, message: '`deny` must be a list of non-empty strings' })
+    }
+    if (policy.stripMcpPromptSection !== undefined && typeof policy.stripMcpPromptSection !== 'boolean') {
+      problems.push({ preset, message: '`stripMcpPromptSection` must be a boolean' })
     }
     if ((policy.allow?.length ?? 0) === 0 && (policy.deny?.length ?? 0) === 0) {
       problems.push({ preset, message: 'a policy must declare a non-empty `allow` and/or `deny`' })

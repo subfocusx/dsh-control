@@ -30,7 +30,10 @@ function hostDouble() {
       debug: (message: string) => { lines.push(`debug ${message}`) },
     },
     get: () => undefined,
-    on(event: string, handler: (payload: unknown) => unknown) { handlers.set(event, handler) },
+    on(event: string, handler: (payload: unknown) => unknown) {
+      handlers.set(event, handler)
+      return () => { handlers.delete(event) }
+    },
     effect(callback: () => () => void) { cleanups.push(callback()) },
   }
   return { ctx, handlers, cleanups, lines, calls, lifted }
@@ -87,4 +90,26 @@ test('restrict is called through the agent context, not the host context', () =>
   })
   assert.deepEqual(agentCalls, [{ deny: ['mcp__a__x'] }])
   assert.deepEqual(host.calls, [], 'the host-scoped registry must not be touched')
+})
+
+test('apply registers the MCP prompt filter only for presets that close MCP', () => {
+  const host = hostDouble()
+  apply(host.ctx as never, {
+    policies: { researcher: { deny: ['$mcp'] }, chief: { deny: ['skill'] } },
+    onUnknown: 'match',
+  })
+  assert.ok(host.lines.some(line => line.startsWith('info ') && line.includes('MCP prompt sections stripped for: researcher')))
+  assert.equal(host.lines.some(line => line.includes('stripped for: chief')), false)
+
+  host.handlers.get('agent/created')?.({
+    agent: { ctx: host.ctx, session: { header: { agentPreset: 'researcher' } } },
+  })
+  assert.ok(host.handlers.has('system-prompt/assemble'), 'filter listener mounted on the agent scope')
+
+  // An unmasked preset goes through the same handler without touching the prompt.
+  host.handlers.get('system-prompt/assemble')?.({}, {}, async () => ({}))
+  host.handlers.get('agent/created')?.({
+    agent: { ctx: host.ctx, session: { header: { agentPreset: 'chief' } } },
+  })
+  assert.deepEqual(host.calls.length, 1, 'chief is never restricted')
 })

@@ -19,6 +19,7 @@ import {
   normalizeConfig,
   partitionPolicies,
 } from './policy.js'
+import { createPromptStripper } from './prompt.js'
              
          
             
@@ -30,6 +31,7 @@ export const name = 'tool-visibility'
 export const inject = ['tools']
 
                                                             
+                                                 
 
 /**
  * Schemastery schema when the harness supplies the package, and an equivalent
@@ -48,11 +50,15 @@ const schema
   try {
     const module = await import('@deepseek-ai/schemastery')
     const z = (module                         ).default   
-                                                                                                                                                                                                                                                  
+                                                                                                                                                                                                                                                                      
                  
     if (z === undefined) throw new Error('no default export')
     return z.object({
-      policies: z.dict(z.object({ allow: z.array(z.string()), deny: z.array(z.string()) })).default({}),
+      policies: z.dict(z.object({
+        allow: z.array(z.string()),
+        deny: z.array(z.string()),
+        stripMcpPromptSection: z.boolean(),
+      })).default({}),
       onUnknown: z.union(['ignore', 'error', 'match']).default('match'),
     })                 
   } catch {
@@ -68,7 +74,7 @@ const schema
   }
 })()
 
-/** Loader config schema: `{ policies, onUnknown }`. */
+/** Loader config schema: `{ policies, onUnknown }`; each policy may also set `stripMcpPromptSection`. */
 export const Config = schema
 
 /**
@@ -130,13 +136,25 @@ export function apply(ctx         , raw                  )       {
     presetIdOf: agent => presetIdOf(ctx, agent),
   })
 
+  const promptStripper = createPromptStripper({
+    logger: ctx.logger,
+    policies: valid,
+    presetIdOf: agent => presetIdOf(ctx, agent),
+  })
+  const promptPresets = promptStripper.presets()
+  if (promptPresets.length > 0) {
+    ctx.logger.info(`tool-visibility: MCP prompt sections stripped for: ${promptPresets.join(', ')}`)
+  }
+
   ctx.on('agent/created', payload => {
     service.onAgentCreated(payload)
+    promptStripper.onAgentCreated(payload)
   })
   ctx.on('tools/change', () => {
     service.onToolsChange()
   })
   ctx.effect(() => () => {
+    promptStripper.dispose()
     service.dispose()
   }, 'tool-visibility: lift restrictions')
 }

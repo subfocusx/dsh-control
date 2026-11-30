@@ -87,6 +87,37 @@ grep -n -A6 '^# == dsh-tool-visibility' /tmp/pv-home/composed.yml
 шаблонами; неизвестный `$…`-токен отклоняется валидацией с перечнем известных
 алиасов.
 
+### Остаток маски: секция про MCP в системном промпте
+
+`restrict()` прячет схемы инструментов, но не текст: `dsh-mcp-resources`
+регистрирует секцию `## MCP resource servers` со списком серверов и
+приглашением вызвать `list_mcp_resources` / `list_mcp_resource_templates` /
+`read_mcp_resource`, а `dsh-mcp-client` — секцию `mcp:<server>` с литеральными
+инструкциями сервера. В приёмке 2026-11-30 это давало у маскированной роли
++231 символ текста, который предлагал инструменты, которых у неё уже нет.
+
+Плагин закрывает остаток через waterfall `system-prompt/assemble`
+(шов, сигнатура и обоснование — [`docs/mcp-prompt-section.md`](mcp-prompt-section.md)):
+у маскированного агента секции `mcp-resource-servers` и `mcp:<server>` не
+попадают в сборку промпта. Включается автоматически для политик, чей `deny`
+закрывает MCP-поверхность (`$mcp` или литеральный `mcp__*`), и
+переопределяется полем политики:
+
+```yaml
+    policies:
+      researcher:
+        deny: ["$mcp"]               # текст про MCP-ресурсы убран автоматически
+      tester:
+        deny: ["$mcp"]
+        stripMcpPromptSection: false # оставить текст (например, для отладки)
+      analyst:
+        deny: ["skill"]
+        stripMcpPromptSection: true  # убрать текст без запрета MCP
+```
+
+У `chief` (нет строки в `policies`) промпт не меняется вообще. Ошибка фильтра
+не бросается: она уходит в `ctx.logger`, агент создаётся, ход продолжается.
+
 ### Почему одного `mcp__*` мало
 
 `mcp__*` закрывает инструменты MCP-**серверов**, но не три нативных инструмента
@@ -135,6 +166,20 @@ totals: presets=5 policies=4 deny=576 allow=0 unmatched=0
 aliases (expanded to patterns before matching):
   researcher: $mcp -> mcp__*, list_mcp_resources, list_mcp_resource_templates, read_mcp_resource
 ```
+
+## Что проверено без запуска модели
+
+* `plugin/test/prompt.test.ts` — 11 тестов на моках: секция есть/нет, политика
+  есть/нет, `$mcp` в `allow` фильтр не включает, явные `true`/`false`
+  переопределяют авто-правило, идемпотентность, отказ шины в лог без throw.
+* Прогон на настоящих `SystemPrompt` + `createScope` из
+  `/home/sfx/dsh/node_modules/@deepseek-ai/` (не в репозитории, проверка
+  вручную): у маскированного скоупа MCP-секций нет, у соседнего скоупа и у
+  глобальной сборки — есть, у субагентского скоупа отсутствие наследуется,
+  повторная сборка идемпотентна. Лог подтверждает удаление
+  `mcp-resource-servers, mcp:bitwarden; 253 chars`.
+* `--dump-config` на копии профиля с политикой, где задано
+  `stripMcpPromptSection`, — exit 0, поле переживает композицию слоёв.
 
 ## Что проверить на живом стенде
 
