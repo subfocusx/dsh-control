@@ -1,0 +1,26 @@
+{
+  "name": "dsh-control",
+  "version": "0.0.1",
+  "description": "Manage capabilities of DeepSeek Harness agent presets (read-only diagnostics first)",
+  "type": "module",
+  "bin": {
+    "dsh-control": "./src/cli.ts"
+  },
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "check": "node src/cli.ts check",
+    "test": "node --test",
+    "selfcheck": "node src/cli.ts --version && node src/cli.ts check --format json && node --test"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "agent-presets",
+    "cli"
+  ],
+  "author": "subfocusx",
+  "license": "MIT",
+  "private": false
+}
