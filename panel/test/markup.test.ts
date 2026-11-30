@@ -107,7 +107,9 @@ test('the section opens with its title, subtitle and the Read-only badge', () =>
   const text = render({ phase: 'ready', model: MODEL, error: null });
   assert.match(text, /<h2\.dcp-title>\n\s+Возможности/);
   assert.match(text, /Обзор конфигурации и последних замеров/);
-  assert.match(text, /<span\.dcp-badge>\n\s+Read-only/);
+  // The badge carries its own marker now: the editor view says it writes, the
+  // overview stays read-only, and the test can tell them apart.
+  assert.match(text, /<span\.dcp-badge\[data-badge=read\]>\n\s+Read-only/);
 });
 
 test('the table header names the four columns', () => {

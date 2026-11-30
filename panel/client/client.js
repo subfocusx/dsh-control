@@ -37,7 +37,9 @@
     nav: 'Capabilities',
     title: 'Capabilities',
     subtitle: 'Configuration overview and the latest measurements',
+    subtitleEdit: 'Switches for one preset: what is on, what will change, one apply',
     readOnly: 'Read-only',
+    writeBadge: 'Edits the profile',
     colPreset: 'Preset',
     colTools: 'Tools',
     colSkills: 'Skills',
@@ -92,7 +94,14 @@
     editStateUnavailable: 'not in pools',
     editServerOn: 'available',
     editServerOff: 'hidden by policy',
-    editServerGlobal: 'switched off globally',
+    editServerHiddenByYou: 'hidden by you',
+    editServerBlocked: 'turn MCP on first',
+    editServerGlobal: 'switched off in mcp-manager',
+    editSkillsCount: 'enabled {on} of {total}',
+    editSkillsFilterOn: 'Enabled',
+    editSkillsFilterAll: 'All',
+    editSkillsFilterMasked: 'Masked',
+    editSkillsNoneOn: 'none enabled',
     editChanged: 'changed',
     editSummaryOn: 'will be enabled:',
     editSummaryOff: 'will be disabled:',
@@ -148,7 +157,9 @@
     nav: 'Возможности',
     title: 'Возможности',
     subtitle: 'Обзор конфигурации и последних замеров',
+    subtitleEdit: 'Тумблеры одного пресета: что включено, что изменится, одно применение',
     readOnly: 'Read-only',
+    writeBadge: 'Запись в профиль',
     colPreset: 'Пресет',
     colTools: 'Инструменты',
     colSkills: 'Скиллы',
@@ -203,7 +214,14 @@
     editStateUnavailable: 'нет в пулах',
     editServerOn: 'доступен',
     editServerOff: 'скрыт политикой',
-    editServerGlobal: 'выключен глобально',
+    editServerHiddenByYou: 'скрыт вами',
+    editServerBlocked: 'сначала включи MCP целиком',
+    editServerGlobal: 'выключен в mcp-manager',
+    editSkillsCount: 'включено {on} из {total}',
+    editSkillsFilterOn: 'Включённые',
+    editSkillsFilterAll: 'Все',
+    editSkillsFilterMasked: 'Скрытые',
+    editSkillsNoneOn: 'включённых нет',
     editChanged: 'изменено',
     editSummaryOn: 'будет включено:',
     editSummaryOff: 'будет выключено:',
@@ -406,6 +424,14 @@ function buildCss() {
   '.dcp-details{margin-top:6px;}',
   '.dcp-summary{cursor:pointer;font-size:12px;opacity:.8;}',
   '.dcp-resultList{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0;font-size:11px;}',
+  '.dcp-editFooter{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:8px 0 2px;background:var(--dsw-alias-surface-primary,Canvas);box-shadow:0 -8px 12px -10px rgba(0,0,0,.35);}',
+  '.dcp-editCount{font-weight:400;text-transform:none;letter-spacing:0;opacity:.75;font-size:12px;}',
+  '.dcp-chips{display:flex;flex-wrap:wrap;gap:4px;}',
+  '.dcp-chip{padding:2px 9px;border-radius:999px;border:1px solid var(--dsw-alias-stroke-default,rgba(140,140,140,.45));background:transparent;color:inherit;font:inherit;font-size:11px;cursor:pointer;}',
+  '.dcp-chipActive{background:var(--dsw-alias-surface-secondary,rgba(140,140,140,.18));border-color:var(--dsw-alias-stroke-default,rgba(140,140,140,.7));font-weight:600;}',
+  '.dcp-badgeWrite{border-color:var(--dsw-alias-label-warning,#b58b00);color:var(--dsw-alias-label-warning,#b58b00);}',
+  '.dcp-editState.dcp-muted{opacity:.55;}',
+  '.dcp-editRow[data-changed=true] .dcp-editName{font-weight:600;}',
   '.dcp-resultList dt{opacity:.7;}',
   '.dcp-resultList dd{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;}',
   '.dcp-planBuild{align-self:flex-end;}',
@@ -535,6 +561,15 @@ function injectStyle() {
    * @param options - optional `overviewTimeoutMs` override (tests use a short budget).
    * @returns `{CapabilitiesSection, content}` — the component the slot renders.
    */
+  /**
+   * Debounce bookkeeping for the editor's plan requests.
+   *
+   * A token keeps a late answer from overwriting a newer batch, and the timer
+   * list keeps a burst of switch clicks down to one request. It lives outside
+   * React state on purpose: neither value is rendered.
+   */
+  var editorPlanState = { token: 0, timers: [] };
+
   function createCapabilities(React, options) {
     var overviewTimeoutMs = options && typeof options.overviewTimeoutMs === 'number'
       ? options.overviewTimeoutMs
@@ -1069,13 +1104,18 @@ function injectStyle() {
         'data-changed': options.changed ? 'true' : 'false'
       }, [
         h('span', { className: 'dcp-editName', title: options.label }, options.label),
-        h('span', { className: 'dcp-editState ' + (options.stateClass || '') }, options.stateLabel),
+        h('span', {
+          className: 'dcp-editState ' + (options.stateClass || ''),
+          'data-edit-state': options.stateClass === 'dcp-on' ? 'on' : options.stateClass === 'dcp-muted' ? 'muted' : 'off',
+          title: options.disabledReason || ''
+        }, options.stateLabel),
         h('button', {
           type: 'button',
           role: 'switch',
           className: 'dcp-switch',
           'aria-checked': options.on ? 'true' : 'false',
           'aria-label': options.label,
+          title: options.disabledReason || options.label,
           disabled: options.disabled === true,
           'data-action': 'toggle',
           'data-edit-key': options.key,
@@ -1145,28 +1185,50 @@ function injectStyle() {
       ];
       if (globalOff) mcpBlock.push(h('p', { className: 'dcp-planHint' }, t('editServerGlobal')));
 
+      // The deny list the *wish* implies: turning the master on lifts `$mcp`
+      // immediately in the screen, so the server switches below react to what is
+      // about to be written rather than to the file that is still on disk.
+      var effectiveDeny = editorState.mcp === 'on'
+        ? (facts.deny || []).filter(function (pattern) { return !mcpWholeHidden([pattern]); })
+        : editorState.mcp === 'off'
+          ? ['$mcp']
+          : facts.deny || [];
+      var effectiveHidden = mcpWholeHidden(effectiveDeny);
       // Per-server switches only make sense because the policy can mask one
       // server by its tool-name prefix; the plugin test proves that, so the list
       // is not a promise the engine cannot keep.
+      //
+      // The switch means "this server reaches the model". When the master switch
+      // is on and the policy does not mention the server, it is on — that is why
+      // the list starts fully green instead of contradicting the master.
       var allServers = [].concat(servers.enabled || [], servers.disabled || []);
       if (allServers.length > 0) {
         var serverRows = allServers.map(function (server) {
-          var factsOn = !mcpHidden && !serverMasked(facts.deny, server);
+          var globallyOff = (servers.disabled || []).indexOf(server) >= 0;
+          var maskedHere = serverMasked(effectiveDeny, server) && !effectiveHidden;
+          var factsOn = !effectiveHidden && !serverMasked(effectiveDeny, server);
           var touched = Object.prototype.hasOwnProperty.call(editorState.servers || {}, server);
           var value = touched ? editorState.servers[server] === true : factsOn;
+          var label;
+          if (globallyOff && !touched) label = t('editServerGlobal');
+          else if (touched && !value) label = t('editServerHiddenByYou');
+          else if (value) label = t('editServerOn');
+          else label = maskedHere ? t('editServerOff') : t('editServerHiddenByYou');
           return switchRow({
             key: 'server:' + String(server),
             label: String(server),
-            stateLabel: value ? t('editServerOn') : t('editServerOff'),
-            stateClass: value ? 'dcp-on' : 'dcp-off',
-            on: value,
+            stateLabel: masterOn ? label : t('editServerBlocked'),
+            stateClass: globallyOff ? 'dcp-muted' : value && masterOn ? 'dcp-on' : 'dcp-off',
+            on: masterOn && !globallyOff ? value : false,
             changed: touched && value !== factsOn,
-            disabled: !masterOn,
+            disabled: !masterOn || globallyOff,
+            disabledReason: !masterOn ? t('editServerBlocked') : globallyOff ? t('editServerGlobal') : null,
             onChange: handlers.onToggleServer
           });
         });
         mcpBlock.push(h('details', { className: 'dcp-details', 'data-edit-details': 'servers', open: true }, [
           h('summary', { className: 'dcp-summary' }, t('editServersExpand')),
+          !masterOn ? h('p', { className: 'dcp-planHint', 'data-edit-note': 'servers-blocked' }, t('editServerBlocked')) : null,
           h('div', { className: 'dcp-editList' }, serverRows)
         ]));
       } else {
@@ -1175,30 +1237,80 @@ function injectStyle() {
 
       var catalog = Array.isArray(facts.skills) ? facts.skills : [];
       var search = String(editorState.search || '').trim().toLowerCase();
+      var filter = editorState.filter === 'all' || editorState.filter === 'masked' ? editorState.filter : 'on';
+      var skillState = function (entry) {
+        var touched = Object.prototype.hasOwnProperty.call(editorState.skills || {}, entry.name);
+        var factsOn = entry.state === 'enabled';
+        var value = touched ? editorState.skills[entry.name] === true : factsOn;
+        return { touched: touched, factsOn: factsOn, value: value };
+      };
+      var enabledCount = catalog.filter(function (entry) { return skillState(entry).value; }).length;
+      // A search is a question about the whole catalogue, so it ignores the chips;
+      // the chips are a lens on "what is on", not a second filter on top of it.
+      var searching = search.length > 0;
       var visible = catalog.filter(function (entry) {
-        return search.length === 0 || String(entry.name).toLowerCase().indexOf(search) >= 0;
+        var state = skillState(entry);
+        if (searching) return String(entry.name).toLowerCase().indexOf(search) >= 0;
+        if (filter === 'all') return true;
+        if (filter === 'masked') return !state.value && entry.state === 'masked';
+        return state.value;
+      });
+      // Enabled first, then the ones the reader changed, then masked, then the
+      // skills this preset cannot reach at all.
+      // Enabled first, then what the reader changed, then masked, then the
+      // skills this preset cannot reach at all.
+      var rank = function (entry) {
+        var state = skillState(entry);
+        if (state.value) return 0;
+        if (state.touched) return 1;
+        return entry.state === 'masked' ? 2 : 3;
+      };
+      visible = visible.slice().sort(function (left, right) {
+        var byRank = rank(left) - rank(right);
+        if (byRank !== 0) return byRank;
+        return String(left.name).localeCompare(String(right.name));
       });
       var skillRows = visible.map(function (entry) {
-        var factsOn = entry.state === 'enabled';
-        var touched = Object.prototype.hasOwnProperty.call(editorState.skills || {}, entry.name);
-        var value = touched ? editorState.skills[entry.name] === true : factsOn;
-        var stateLabel = value
-          ? t('editStateEnabled')
-          : entry.state === 'unavailable' ? t('editStateUnavailable') : t('editStateMasked');
+        var state = skillState(entry);
+        var reason = entry.state === 'unavailable' ? t('editStateUnavailable') : entry.state === 'masked' ? t('editStateMasked') : '';
         return switchRow({
           key: 'skill:' + entry.name,
           label: entry.name,
-          stateLabel: stateLabel,
-          stateClass: value ? 'dcp-on' : 'dcp-off',
-          on: value,
-          changed: touched && value !== factsOn,
+          stateLabel: state.value ? t('editStateEnabled') : entry.state === 'unavailable' ? t('editStateUnavailable') : t('editStateMasked'),
+          stateClass: state.value ? 'dcp-on' : entry.state === 'unavailable' ? 'dcp-muted' : 'dcp-off',
+          on: state.value,
+          changed: state.touched && state.value !== state.factsOn,
           disabled: false,
+          disabledReason: reason,
           onChange: handlers.onToggleSkill
         });
       });
 
+      var chip = function (kind, label, count) {
+        return h('button', {
+          type: 'button',
+          className: 'dcp-chip' + (filter === kind && !searching ? ' dcp-chipActive' : ''),
+          'aria-pressed': filter === kind && !searching ? 'true' : 'false',
+          'data-action': 'skills-filter',
+          'data-edit-filter': kind,
+          onClick: function () { handlers.onFilter(kind); }
+        }, label + (count === undefined ? '' : ' ' + String(count)));
+      };
+
       var skillsBlock = [
-        h('h3', { className: 'dcp-editTitle' }, t('editSkillsTitle')),
+        h('h3', { className: 'dcp-editTitle' }, [
+          t('editSkillsTitle'),
+          h('span', { className: 'dcp-editCount', 'data-edit-count': 'skills' },
+            ' · ' + fill(t('editSkillsCount'), { on: String(enabledCount), total: String(catalog.length) }))
+        ]),
+        h('div', { className: 'dcp-chips', role: 'group' }, [
+          chip('on', t('editSkillsFilterOn'), enabledCount),
+          chip('all', t('editSkillsFilterAll'), catalog.length),
+          chip('masked', t('editSkillsFilterMasked'), catalog.filter(function (entry) {
+            var state = skillState(entry);
+            return !state.value && entry.state === 'masked';
+          }).length)
+        ]),
         h('input', {
           type: 'search',
           className: 'dcp-input',
@@ -1209,7 +1321,7 @@ function injectStyle() {
           onChange: function (event) { handlers.onSearch(event.target.value); }
         }),
         skillRows.length === 0
-          ? h('p', { className: 'dcp-planHint' }, t('editSkillsEmpty'))
+          ? h('p', { className: 'dcp-planHint' }, catalog.length === 0 ? t('editSkillsEmpty') : searching ? t('editSkillsEmpty') : t('editSkillsNoneOn'))
           : h('div', { className: 'dcp-editList dcp-editSkills', 'data-edit-list': 'skills' }, skillRows)
       ];
 
@@ -1225,7 +1337,9 @@ function injectStyle() {
             changed.off.length === 0 ? '—' : changed.off.join(', '))
         ]);
 
-      var buttons = h('div', { className: 'dcp-editActions' }, [
+      // The footer is pinned: after the first switch the summary and the apply
+      // button must be visible without scrolling to the bottom of a long list.
+      var footer = h('div', { className: 'dcp-editFooter', 'data-edit-footer': 'summary' }, [summary, h('div', { className: 'dcp-editActions' }, [
         h('button', {
           type: 'button',
           className: 'dcp-planBuild',
@@ -1241,6 +1355,7 @@ function injectStyle() {
             onClick: function () { handlers.onReset(); }
           }, t('editConfirmNo'))
           : null
+        ])
       ]);
 
       blocks.push(h('div', {
@@ -1252,8 +1367,7 @@ function injectStyle() {
         h('p', { className: 'dcp-planHint' }, t('editHint')),
         h('div', { className: 'dcp-editBlock' }, mcpBlock),
         h('div', { className: 'dcp-editBlock' }, skillsBlock),
-        summary,
-        buttons
+        footer
       ]));
 
       if (editorState.confirm) {
@@ -1550,9 +1664,13 @@ function injectStyle() {
       var head = [
         h('div', { className: 'dcp-head' }, [
           h('h2', { className: 'dcp-title' }, t('title')),
-          h('span', { className: 'dcp-badge' }, t('readOnly'))
+          // The badge must not lie: the editor writes, the overview does not.
+          h('span', {
+            className: view === 'edit' ? 'dcp-badge dcp-badgeWrite' : 'dcp-badge',
+            'data-badge': view === 'edit' ? 'write' : 'read'
+          }, view === 'edit' ? t('writeBadge') : t('readOnly'))
         ]),
-        h('p', { className: 'dcp-sub' }, t('subtitle')),
+        h('p', { className: 'dcp-sub' }, view === 'edit' ? t('subtitleEdit') : t('subtitle')),
         h('div', { className: 'dcp-views', role: 'tablist' }, [
           h('button', {
             type: 'button',
@@ -1762,6 +1880,7 @@ function injectStyle() {
           servers: {},
           skills: {},
           search: '',
+          filter: 'on',
           phase: 'idle',
           confirm: false,
           result: null,
@@ -1826,11 +1945,48 @@ function injectStyle() {
       }
 
       /** Merge a patch into the editor state and recompute the summary. */
-      function patchEditor(patch) {
+      /**
+       * Apply a switch to the local batch and ask for a fresh plan.
+       *
+       * The plan is what the "what will be written" disclosure shows, so it has to
+       * follow every toggle — not only the master switch. Requests are debounced
+       * by one tick so flipping three switches in a row plans once at the end.
+       */
+      function patchEditor(patch, quiet) {
         var base = editorOrCreate();
         var next = summarize(Object.assign({}, base, patch));
         setEditor(next);
+        // A lens or a search string changes what is shown, not what is written:
+        // planning again for those would be a request per keystroke.
+        if (quiet !== true) schedulePlan(next);
         return next;
+      }
+
+      /**
+       * Plan the batch after the current interaction settles.
+       * @param draft - the batch to plan; a newer call wins.
+       */
+      function schedulePlan(draft) {
+        editorPlanState.token += 1;
+        var token = editorPlanState.token;
+        var empty = draft.changed.on.length === 0 && draft.changed.off.length === 0;
+        if (empty) {
+          // Nothing to write: drop the stale diff instead of showing an old plan.
+          if (draft.editDiff !== null && draft.editDiff !== undefined) {
+            setEditor(function (current) { return summarize(Object.assign({}, current || draft, { editDiff: null })); });
+          }
+          return;
+        }
+        var timer = setTimeout(function () {
+          if (token !== editorPlanState.token) return;
+          planBatch(draft).then(function (read) {
+            if (token !== editorPlanState.token) return;
+            if (read.plan) {
+              setEditor(function (current) { return summarize(Object.assign({}, current || draft, { editDiff: read.plan, error: null })); });
+            }
+          });
+        }, 120);
+        editorPlanState.timers.push(timer);
       }
 
       React.useEffect(function () {
@@ -1962,21 +2118,13 @@ function injectStyle() {
             }
           },
           onEditorPreset: function (presetId) {
-            // A new preset means new facts: the switches start from them again.
+            // A new preset means new facts: the switches start from them again,
+            // and the batch starts empty, so there is nothing to plan.
+            editorPlanState.token += 1;
             setEditor(freshEditor(presetId));
           },
           onToggleMcp: function (value) {
             patchEditor({ mcp: value ? 'on' : 'off' });
-            // A fresh plan for the new batch, so the diff stays truthful.
-            var draft = summarize(Object.assign({}, editorOrCreate(), { mcp: value ? 'on' : 'off' }));
-            planBatch(draft).then(function (read) {
-              if (read.plan) {
-                setEditor(function (current) {
-                  var base = current || draft;
-                  return summarize(Object.assign({}, base, { editDiff: read.plan, error: null }));
-                });
-              }
-            });
           },
           onToggleServer: function (key, value) {
             var name = String(key).indexOf('server:') === 0 ? String(key).slice(7) : String(key);
@@ -1993,7 +2141,10 @@ function injectStyle() {
             patchEditor({ skills: skills });
           },
           onSearch: function (value) {
-            patchEditor({ search: String(value || '') });
+            patchEditor({ search: String(value || '') }, true);
+          },
+          onFilter: function (kind) {
+            patchEditor({ filter: kind === 'all' || kind === 'masked' ? kind : 'on' }, true);
           },
           onReset: function () {
             setEditor(freshEditor(shownEditor.preset));
@@ -2026,6 +2177,7 @@ function injectStyle() {
                 servers: {},
                 skills: {},
                 search: '',
+                filter: 'on',
                 phase: 'done',
                 confirm: false,
                 error: null,
@@ -2136,7 +2288,14 @@ function injectStyle() {
     if (props['data-plan-select']) attrs.push('[data-plan-select=' + props['data-plan-select'] + ']');
     if (props['data-plan-open']) attrs.push('[data-plan-open=' + props['data-plan-open'] + ']');
     if (props['data-plan-input']) attrs.push('[data-plan-input=' + props['data-plan-input'] + ']');
+    if (props['data-badge']) attrs.push('[data-badge=' + props['data-badge'] + ']');
     if (props['data-edit-row']) attrs.push('[data-edit-row=' + props['data-edit-row'] + ']');
+    if (props['data-edit-filter']) attrs.push('[data-edit-filter=' + props['data-edit-filter'] + ']');
+    if (props['data-edit-state']) attrs.push('[data-edit-state=' + props['data-edit-state'] + ']');
+    if (props['data-edit-count']) attrs.push('[data-edit-count=' + props['data-edit-count'] + ']');
+    if (props['data-edit-footer']) attrs.push('[data-edit-footer=' + props['data-edit-footer'] + ']');
+    if (props['data-edit-note']) attrs.push('[data-edit-note=' + props['data-edit-note'] + ']');
+    if (props['aria-pressed']) attrs.push('[aria-pressed=' + props['aria-pressed'] + ']');
     if (props['data-edit-key']) attrs.push('[data-edit-key=' + props['data-edit-key'] + ']');
     if (props['data-edit-list']) attrs.push('[data-edit-list=' + props['data-edit-list'] + ']');
     if (props['data-edit-summary']) attrs.push('[data-edit-summary=' + props['data-edit-summary'] + ']');

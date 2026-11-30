@@ -60,7 +60,7 @@ function makeHome(patchText = POLICY_PATCH, skills: string[] = []): Home {
   for (const skill of skills) {
     const dir = path.join(home, 'skills', skill);
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${skill}\n---\n`, 'utf8');
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${skill}\ndescription: test skill ${skill}\n---\n`, 'utf8');
   }
   return { root, copy, patch: path.join(copy, 'cordis.patch.yml'), env: { ...process.env, DSH_HOME: home, DSH_CONTROL_ENGINE: fakeEngine }, home };
 }
@@ -125,6 +125,12 @@ test('the deny list is rewritten as a whole, not patched in place', () => {
     ['$mcp'],
     'a whole-surface mask wins over a per-server switch',
   );
+  // A skill-only edit must not touch the MCP policy at all: the screen sends
+  // `mcp: null`, and that means "leave it exactly as it is".
+  assert.deepEqual(nextDeny(['$mcp'], { mcp: null, servers: [] }), ['$mcp']);
+  assert.deepEqual(nextDeny(['$mcp'], { mcp: null, servers: [{ name: 'bitwarden', value: false }] }), ['$mcp'],
+    'a server switch under a whole mask would be a no-op');
+  assert.deepEqual(nextDeny(['bash'], { mcp: null, servers: [] }), ['bash']);
 });
 
 test('a plan for MCP on plus one masked server says exactly that', () => {
@@ -281,6 +287,87 @@ test('the plan keeps the whole-surface mask when the switch says off', () => {
     assert.deepEqual(plan.mcp.denyAfter, ['$mcp']);
     assert.equal(plan.mcp.after, 'hidden');
     assert.equal(plan.changed, true);
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('turning one masked skill on lifts its own stub and leaves the others alone', () => {
+  const home = makeHome(POLICY_PATCH, ['alpha', 'beta']);
+  try {
+    // chief's own pool: the skills are reachable from it, so enabling one is
+    // purely a mask question — no directory has to be added.
+    const pool = path.join(home.home, 'skill-pools', 'chief');
+    for (const skill of ['alpha', 'beta']) {
+      fs.mkdirSync(path.join(pool, skill), { recursive: true });
+      fs.writeFileSync(path.join(pool, skill, 'SKILL.md'), `---\nname: ${skill}\ndescription: test ${skill}\n---\n`, 'utf8');
+    }
+    // The fixture names a synthetic pool; point it at the real one so the skill
+    // is reachable and the only thing left to change is the mask.
+    const before = POLICY_PATCH.replaceAll('/synthetic/skill-pools/chief', pool);
+    fs.writeFileSync(home.patch, before, 'utf8');
+    // Mask both, then enable only alpha.
+    const mask = capture(() => runEdit(options(home, {
+      preset: 'chief',
+      skills: [{ name: 'alpha', value: false }, { name: 'beta', value: false }],
+      apply: true,
+      format: 'json',
+    })));
+    assert.equal(mask.code, 0, mask.err);
+    const stubA = path.join(home.copy, 'skill-masks', 'chief', 'alpha', 'SKILL.md');
+    const stubB = path.join(home.copy, 'skill-masks', 'chief', 'beta', 'SKILL.md');
+    assert.ok(fs.existsSync(stubA) && fs.existsSync(stubB), 'both stubs exist before');
+
+    const unmask = capture(() => runEdit(options(home, {
+      preset: 'chief',
+      skills: [{ name: 'alpha', value: true }],
+      apply: true,
+      format: 'json',
+    })));
+    assert.equal(unmask.code, 0, unmask.err);
+    const report = JSON.parse(unmask.out) as Record<string, unknown>;
+    assert.deepEqual(report['skills'], [{ name: 'alpha', before: false, after: true }]);
+    assert.equal(fs.existsSync(stubA), false, 'alpha stub is gone');
+    assert.equal(fs.existsSync(stubB), true, 'beta stub is untouched');
+    // No catalogue order was touched: the point of a per-skill mask is that
+    // lifting it cannot depend on which directory wins.
+    assert.equal(fs.readFileSync(home.patch, 'utf8'), before, 'no directory order was touched');
+    const changes = report['changes'] as { kind: string; summary: string }[];
+    assert.ok(changes.some((entry) => entry.kind === 'file' && entry.summary.includes(stubA)), JSON.stringify(changes));
+    // The manifest must carry the stub text, otherwise undo cannot put it back.
+    const manifest = JSON.parse(fs.readFileSync(String(report['manifest']), 'utf8')) as {
+      removed: { path: string; content: { path: string; content: string }[] }[];
+    };
+    const restored = manifest.removed.find((entry) => entry.content.some((file) => file.path === stubA));
+    assert.ok(restored !== undefined, JSON.stringify(manifest.removed));
+    assert.match(restored?.content[0]?.content ?? '', /name: alpha/u, 'the stub text is recorded');
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('a skill that lives only in another pool gets that pool, not the mask order', () => {
+  const home = makeHome(POLICY_PATCH, []);
+  try {
+    // A skill in a foreign pool: /home/sfx/.dsh/skill-pools/<preset> style.
+    const pool = path.join(home.home, 'skill-pools', 'researcher', 'foreign');
+    fs.mkdirSync(pool, { recursive: true });
+    // A skill is a directory with a `SKILL.md` that carries name *and* description;
+    // without the description the scanner ignores it, and the plan would then be
+    // about a skill that does not exist.
+    fs.writeFileSync(path.join(pool, 'SKILL.md'), '---\nname: foreign\ndescription: a test skill\n---\n', 'utf8');
+    const plan = buildEditPlan({
+      patchText: POLICY_PATCH,
+      preset: 'chief',
+      mcp: null,
+      servers: [],
+      skills: [{ name: 'foreign', value: true }],
+      profileDir: home.copy,
+      env: home.env,
+    });
+    const patch = plan.text;
+    assert.match(patch, /skill-pools\/researcher/u, 'the pool that holds the skill is added');
+    assert.ok(plan.changes.some((entry) => entry.kind === 'patch'), JSON.stringify(plan.changes));
   } finally {
     fs.rmSync(home.root, { recursive: true, force: true });
   }

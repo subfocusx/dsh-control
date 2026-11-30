@@ -106,13 +106,14 @@ function handlers(overrides: Record<string, unknown> = {}): Record<string, unkno
     onCopyRollback() {},
     onRetry() {},
     onView() {},
+    onFilter() {},
     ...overrides,
   };
 }
 
 function render(state: Record<string, unknown>, overrides: Record<string, unknown> = {}): string {
   const blocks = component.editorPanel(
-    { preset: 'researcher', mcp: null, servers: {}, skills: {}, search: '', phase: 'idle', confirm: false, result: null, error: null, changed: { on: [], off: [] }, ...state },
+    { preset: 'researcher', mcp: null, servers: {}, skills: {}, search: '', filter: 'all', phase: 'idle', confirm: false, result: null, error: null, changed: { on: [], off: [] }, ...state },
     model(),
     t,
     handlers(overrides),
@@ -151,7 +152,7 @@ test('a server switch reads its state from the deny patterns', () => {
 });
 
 test('the editor shows one switch per server and one per skill', () => {
-  const text = render({});
+  const text = render({ filter: 'all' });
   assert.match(text, /\[data-plan=editor\]/u);
   assert.match(text, /\[data-edit-row=server:bitwarden\]/u);
   assert.match(text, /\[data-edit-row=server:google-ads\]/u);
@@ -163,7 +164,7 @@ test('the editor shows one switch per server and one per skill', () => {
 });
 
 test('a masked skill says so, and an unreachable one says "нет в пулах"', () => {
-  const text = render({});
+  const text = render({ filter: 'all' });
   assert.match(text, /скрыт маской/u);
   assert.match(text, /нет в пулах/u);
   assert.match(text, /включён/u);
@@ -350,4 +351,127 @@ test('the summary is the difference between the switches and the facts', () => {
     { on: ['MCP'], off: [] },
     'opening the whole surface is the change',
   );
+});
+
+/* ------------------------------------------------- response to the review */
+
+test('the badge tells the truth per view: read-only in the overview, write here', () => {
+  const overview = Capabilities.serializeTree(component.content(
+    { phase: 'ready', model: model(), error: null, view: 'overview', editor: null, editDiff: null, plan: null },
+    t, () => undefined, 'table', null, handlers(),
+  ));
+  assert.match(overview, /\[data-badge=read\]/u);
+  assert.match(overview, /Обзор конфигурации и последних замеров/u);
+  assert.doesNotMatch(overview, /Запись в профиль/u);
+
+  const edit = Capabilities.serializeTree(component.content(
+    { phase: 'ready', model: model(), error: null, view: 'edit', editDiff: null, plan: null,
+      editor: { preset: 'researcher', mcp: null, servers: {}, skills: {}, search: '', filter: 'all', phase: 'idle', confirm: false, result: null, error: null, changed: { on: [], off: [] } } },
+    t, () => undefined, 'table', null, handlers(),
+  ));
+  assert.match(edit, /\[data-badge=write\]/u);
+  assert.match(edit, /Запись в профиль/u);
+  assert.match(edit, /Тумблеры одного пресета/u, 'the editor has its own subtitle');
+  assert.doesNotMatch(edit, /Обзор конфигурации и последних замеров/u);
+});
+
+test('skills are ordered enabled first, then changed, then masked, then unreachable', () => {
+  const text = render({
+    filter: 'all',
+    skills: { alpha: true, gamma: false },
+    changed: { on: ['alpha'], off: [] },
+  });
+  const order = [...text.matchAll(/\[data-edit-row=skill:([a-z-]+)\]/gu)].map((match) => match[1]);
+  assert.deepEqual(order, ['alpha', 'beta', 'gamma'], 'changed first, enabled second, then masked/unreachable by name');
+});
+
+test('the skills header counts what is on and the chips carry the numbers', () => {
+  const text = render({ filter: 'all' });
+  assert.match(text, /включено 1 из 3/u);
+  assert.match(text, /\[data-action=skills-filter\]\[data-edit-filter=on\][\s\S]{0,40}Включённые 1/u);
+  assert.match(text, /\[data-edit-filter=all\][\s\S]{0,40}Все 3/u);
+  assert.match(text, /\[data-edit-filter=masked\][\s\S]{0,40}Скрытые 1/u);
+});
+
+test('the default lens is "enabled": masked skills stay out until asked for', () => {
+  const onOnly = render({ filter: 'on' });
+  assert.match(onOnly, /\[data-edit-row=skill:beta\]/u);
+  assert.doesNotMatch(onOnly, /\[data-edit-row=skill:alpha\]/u);
+  assert.match(onOnly, /\[data-edit-filter=on\]\[aria-pressed=true\]/u);
+});
+
+test('a search looks through the whole catalogue, not just the shown lens', () => {
+  const text = render({ filter: 'on', search: 'gam' });
+  assert.match(text, /\[data-edit-row=skill:gamma\]/u, 'an unreachable skill is found by name');
+  assert.doesNotMatch(text, /\[aria-pressed=true\]/u, 'a search is not a chip');
+});
+
+test('an enabled skill reads green, a masked one neutral, an unreachable one muted', () => {
+  const text = render({ filter: 'all' });
+  const rowOf = (name: string): string => text.split('\n').filter((line) => line.includes(`[data-edit-row=skill:${name}]`))[0] ?? '';
+  assert.ok(rowOf('beta').length > 0);
+  assert.match(text, /dcp-editState\.dcp-on\[[^\]]*\]?\s*[\s\S]{0,200}?включён/u);
+  assert.match(text, /dcp-editState\.dcp-off\[[^\n]*data-edit-state=off\]/u);
+  assert.match(text, /dcp-editState\.dcp-muted\[[^\n]*data-edit-state=muted\]/u);
+});
+
+test('with MCP on, servers are active switches that start green', () => {
+  // chief has one server masked in its policy, the rest are open.
+  const text = render({ preset: 'chief', filter: 'all' });
+  const switchOf = (server: string): string => text.split('\n').filter((line) => line.includes(`[data-edit-key=server:${server}]`))[0] ?? '';
+  assert.match(switchOf('bitwarden'), /aria-checked=false/u, 'masked in the policy: the switch is off');
+  assert.match(text, /скрыт политикой/u);
+  assert.match(switchOf('google-ads'), /aria-checked=true/u, 'nothing masks it: the switch is on');
+  assert.match(text, /доступен/u);
+  assert.match(switchOf('cloudflare'), /\[disabled\]/u);
+  assert.match(text, /выключен в mcp-manager/u);
+  assert.doesNotMatch(text, /сначала включи MCP целиком/u, 'MCP is on, so nothing is blocked');
+});
+
+test('with MCP off, the server switches explain themselves instead of lying', () => {
+  const text = render({ preset: 'researcher', filter: 'all' });
+  assert.match(text, /сначала включи MCP целиком/u);
+  const bitwarden = text.split('\n').filter((line) => line.includes('[data-edit-key=server:bitwarden]'))[0] ?? '';
+  assert.match(bitwarden, /\[disabled\]/u, 'blocked while MCP itself is masked');
+});
+
+test('the summary and the apply button sit in a pinned footer', () => {
+  const blocks = component.editorPanel(
+    { preset: 'researcher', mcp: 'on', servers: {}, skills: {}, search: '', filter: 'all', phase: 'idle', confirm: false, result: null, error: null, changed: { on: ['MCP'], off: [] }, mcpChanged: true },
+    model(), t, handlers(),
+  );
+  const footers = findNodes(blocks, (node) => node.props?.['data-edit-footer'] === 'summary');
+  assert.equal(footers.length, 1, 'one footer holds both the summary and the button');
+  const inside = Capabilities.serializeTree(footers[0]);
+  assert.match(inside, /\[data-edit-summary=changes\]/u);
+  assert.match(inside, /\[data-action=apply-edit\]/u);
+  assert.doesNotMatch(inside, /\[disabled\]/u, 'enabled, so the reader can act without scrolling');
+});
+
+test('turning the master on opens every unmasked server at once', () => {
+  // The file still says `$mcp`; the wish says "open MCP". The server switches
+  // must follow the wish, otherwise the screen shows "hidden by you" for every
+  // server the moment the reader opens the whole surface.
+  const text = Capabilities.serializeTree(component.editorPanel(
+    { preset: 'researcher', mcp: 'on', servers: {}, skills: {}, search: '', filter: 'all', phase: 'idle', confirm: false, result: null, error: null, changed: { on: ['MCP'], off: [] }, mcpChanged: true },
+    model(), t, handlers(),
+  ));
+  const switchOf = (server: string): string => text.split('\n').filter((line) => line.includes(`[data-edit-key=server:${server}]`))[0] ?? '';
+  assert.match(switchOf('bitwarden'), /aria-checked=true/u, 'opening the surface opens this server too');
+  assert.match(text, /доступен/u);
+  assert.doesNotMatch(text, /скрыт вами/u);
+  assert.doesNotMatch(text, /сначала включи MCP целиком/u);
+});
+
+test('one server switched off by the reader says exactly that', () => {
+  // chief: MCP is open, one server is masked in the policy. The reader opens that
+  // server and closes another one, so both reasons have to be distinguishable.
+  const text = Capabilities.serializeTree(component.editorPanel(
+    { preset: 'chief', mcp: null, servers: { bitwarden: false, 'google-ads': false }, skills: {}, search: '', filter: 'all', phase: 'idle', confirm: false, result: null, error: null, changed: { on: [], off: ['google-ads'] }, mcpChanged: false },
+    model(), t, handlers(),
+  ));
+  const switchOf = (server: string): string => text.split('\n').filter((line) => line.includes(`[data-edit-key=server:${server}]`))[0] ?? '';
+  assert.match(text, /скрыт вами/u, 'the reason is the switch, not the policy');
+  assert.match(switchOf('google-ads'), /aria-checked=false/u);
+  assert.match(text, /\[data-changed=true\]/u, 'the row the reader touched is marked');
 });

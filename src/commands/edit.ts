@@ -40,7 +40,7 @@ import {
   resolvePoolDir,
   readPresetSkillState,
 } from '../lib/skill-mask.ts';
-import { runFileSteps, type FileRun, type FileStep } from '../lib/skill-controls.ts';
+import { isMaskDir, runFileSteps, type FileRun, type FileStep } from '../lib/skill-controls.ts';
 import { collectSkillUniverse } from '../lib/skill-catalog.ts';
 import { writeManifest } from '../lib/undo.ts';
 import type { EngineRun } from '../lib/compose.ts';
@@ -91,6 +91,8 @@ export type EditPlan = {
   outcomes: OpOutcome[];
   steps: FileStep[];
   changes: { kind: 'patch' | 'file' | 'dir'; summary: string }[];
+  /** Files this plan deletes, with their text, so undo can put them back. */
+  removals: { dir: string; file: string; content: string }[];
   notes: string[];
   warnings: string[];
   changed: boolean;
@@ -164,10 +166,12 @@ export function nextDeny(
 ): string[] | null {
   const base = current === null ? [] : [...current];
   const isWhole = (pattern: string): boolean => WHOLE_MCP.includes(pattern);
+  const wasWhole = base.some(isWhole);
+  if (options.mcp === false) return ['$mcp'];
+  // MCP untouched: the list survives as written. A server switch on top of a
+  // whole-surface mask changes nothing, so it is not written either.
+  if (options.mcp === null && wasWhole) return base.length === 0 ? null : base;
   let list = base.filter((pattern) => !isWhole(pattern));
-  if (options.mcp === false) {
-    return ['$mcp'];
-  }
   for (const server of options.servers) {
     const pattern = serverPattern(server.name);
     const present = list.includes(pattern);
@@ -214,6 +218,7 @@ export function buildEditPlan(options: {
   const warnings: string[] = [];
   const changes: EditPlan['changes'] = [];
   const steps: FileStep[] = [];
+  const removals: EditPlan['removals'] = [];
   const outcomes: OpOutcome[] = [];
   let text = options.patchText;
 
@@ -265,7 +270,16 @@ export function buildEditPlan(options: {
     // Turning a skill on: lift the mask, and make it reachable when it only
     // lives in another preset's pool.
     if (maskedBefore) {
-      steps.push({ kind: 'remove', path: stub, recursive: true, content: [] });
+      // Undo needs the text: a mask stub is a real file, and "removed" without
+      // contents cannot be put back.
+      let text = '';
+      try {
+        text = fs.readFileSync(stub, 'utf8');
+      } catch {
+        text = '';
+      }
+      removals.push({ dir: path.dirname(stub), file: stub, content: text });
+      steps.push({ kind: 'remove', path: stub, recursive: true, content: [{ path: stub, content: text }] });
       changes.push({ kind: 'file', summary: `удаляется заглушка маски: ${stub}` });
       // A mask directory that holds nothing but the stub is left empty and would
       // stay behind as debris; drop it together with the stub.
@@ -279,10 +293,27 @@ export function buildEditPlan(options: {
         // The directory is already gone or unreadable: the stub step is enough.
       }
     }
-    const reachable = dirs.some((dir) => fs.existsSync(path.join(dir, skill.name)));
+    // "Reachable" must mean "in a real pool", not "as a stub in the mask
+    // directory": a masked skill exists there by definition, and counting it
+    // would make the mask look like a pool.
+    const maskAbs = path.resolve(maskRoot);
+    const reachable = dirs.some((dir) => {
+      if (path.resolve(dir) === maskAbs || isMaskDir(path.resolve(dir), options.preset)) return false;
+      return fs.existsSync(path.join(dir, skill.name));
+    });
     if (!reachable) {
-      const elsewhere = (universe.get(skill.name) ?? []).map((entry) => entry.dir);
-      const pool = elsewhere.find((dir) => dir.includes(`${path.sep}skill-pools${path.sep}`)) ?? elsewhere[0];
+      // Which directory to add, when the preset's pools do not hold the skill:
+      // its own pool first, then any other pool, then the user root, then the
+      // agents root. The choice is deterministic so a repeat run is a no-op.
+      const elsewhere = (universe.get(skill.name) ?? []).map((entry) => ({ dir: entry.dir, kind: entry.kind }));
+      const rank = (entry: { dir: string; kind: string }): number => {
+        if (entry.kind === 'pool' && path.basename(entry.dir) === options.preset) return 0;
+        if (entry.kind === 'pool') return 1;
+        if (entry.kind === 'user') return 2;
+        return 3;
+      };
+      const chosen = [...elsewhere].sort((left, right) => rank(left) - rank(right))[0];
+      const pool = chosen === undefined ? undefined : chosen.dir;
       if (pool === undefined) {
         warnings.push(`скилл "${skill.name}" не найден ни в одном каталоге: снимается только маска`);
       } else {
@@ -298,7 +329,6 @@ export function buildEditPlan(options: {
       }
     }
     skillLines.push({ name: skill.name, before: !maskedBefore && reachable, after: true });
-    void maskRoot;
   }
 
   const factsAfter = readMcpPolicy(text, options.preset);
@@ -326,6 +356,7 @@ export function buildEditPlan(options: {
     outcomes,
     steps,
     changes,
+    removals,
     notes,
     warnings,
     changed,
@@ -417,8 +448,20 @@ export function runEdit(options: EditOptions): number {
         });
         // The editor reads these four blocks directly, so they are top level:
         // the switches before/after, the diff, and what would be written where.
-        const files = plan.steps.filter((step) => step.kind !== 'mkdir').map((step) => ('path' in step ? step.path : ''));
-        const dirs = plan.steps.filter((step) => step.kind === 'mkdir').map((step) => ('path' in step ? step.path : ''));
+        const pathOf = (step: { path?: string }): string => step.path ?? '';
+        const isDirPath = (target: string): boolean => {
+          try {
+            return target.length > 0 && fs.statSync(target).isDirectory();
+          } catch {
+            return false;
+          }
+        };
+        const touched = plan.steps.filter((step) => step.kind !== 'mkdir').map((step) => pathOf(step));
+        const files = touched.filter((target) => !isDirPath(target));
+        const dirs = [
+          ...plan.steps.filter((step) => step.kind === 'mkdir').map((step) => pathOf(step)),
+          ...touched.filter((target) => isDirPath(target)),
+        ];
         const shaped = {
           ...report,
           mcp: plan.mcp,
@@ -479,7 +522,9 @@ export function runEdit(options: EditOptions): number {
             },
             createdDirs: fileRun.createdDirs,
             createdFiles: fileRun.createdFiles,
-            removed: fileRun.removed.map((entry) => ({ path: entry.path, files: entry.content })),
+            // Undo recreates files from directory entries: for each removed stub
+            // the entry is its mask directory, holding the stub text.
+            removed: plan.removals.map((entry) => ({ path: entry.dir, content: [{ path: entry.file, content: entry.content }] })),
           },
           options.now === undefined ? {} : { now: options.now },
         );
