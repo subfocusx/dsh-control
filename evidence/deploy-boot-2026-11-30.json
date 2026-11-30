@@ -1,0 +1,454 @@
+{
+  "meta": {
+    "date": "2026-11-30",
+    "purpose": "Проверка, что копия живого профиля после `apply deploy` реально поднимается и выдаёт ожидаемые наборы инструментов/скиллов по пресетам (страховка перед рестартом живого сервиса).",
+    "repo": "/home/sfx/work/code/dsh-control-b",
+    "isolatedHome": "/tmp/deploy-boot/home",
+    "profileCopy": "/tmp/deploy-boot/home/profiles/web",
+    "instance": {
+      "url": "http://127.0.0.1:18086/",
+      "port": 18086,
+      "workdir": "/tmp/deploy-boot/work"
+    },
+    "engine": "/home/sfx/dsh/node_modules/@deepseek-ai/dsh/lib/bin.js (dsh 0.2.2-rc.5)",
+    "node": "v24.22.3",
+    "tokenFormula": "tokens = ceil(len(JSON.stringify(tools))/4) + 4, len = UTF-16 code units, as measured in request/header.tools",
+    "measurementSource": "first `request/header` in <DSH_HOME>/sessions/<slug>/<sessionId>/session.v4.jsonl.zstd, read via zstdcat-equivalent stream"
+  },
+  "liveProfile": {
+    "files": [
+      "/home/sfx/.dsh/profiles/web/cordis.patch.yml",
+      "/home/sfx/.dsh/profiles/web/package.json"
+    ],
+    "sha256Before": {
+      "cordis.patch.yml": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+      "package.json": "0f87763e227de4b49db7b81846ba68bc6d8b322e7940624817764b21093dada3"
+    },
+    "sha256After": {
+      "cordis.patch.yml": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+      "package.json": "0f87763e227de4b49db7b81846ba68bc6d8b322e7940624817764b21093dada3"
+    },
+    "unchanged": true,
+    "skillMasksAbsentInLive": true,
+    "mtime": {
+      "cordis.patch.yml": "2026-11-30 10:41:55 +0300",
+      "package.json": "2026-11-30 09:48:05 +0300"
+    }
+  },
+  "deploy": {
+    "command": "node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-boot/home/profiles/web",
+    "env": "PATH=/home/sfx/.dsh/bin:$PATH, XDG_RUNTIME_DIR=/tmp/deploy-boot/xdg, DSH_CONTROL_* unset",
+    "exitCodeFinal": 0,
+    "installStep": "пропущен (dsh-tool-visibility уже в зависимостях и node_modules) — пакет поставлен шагом ранее",
+    "installWorkaround": "dsh plugin --profile web add /home/sfx/work/code/dsh-control-b/plugin --store-dir /home/sfx/.local/share/pnpm/store/v11 --package-import-method=copy",
+    "applied": true,
+    "sha256PatchBefore": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+    "sha256PatchAfter": "8666d8b0aab695487be2c38fd79647bff4e04017bf43a99dc7cecde77a3d1ed8",
+    "backup": "/tmp/deploy-boot/home/profiles/web/backups/cordis.patch.yml.bak-dshcontrol-20261130T132215026Z",
+    "gate": {
+      "dumpConfig": "ok",
+      "dumpConfigSchema": "ok",
+      "treeRows": 217,
+      "mounted": "yes (строка tool-visibility в --dump-config)",
+      "newSchemaErrors": 0,
+      "baselineSchemaErrors": 11
+    },
+    "stubFiles": {
+      "created": 86,
+      "updated": 0,
+      "removed": 0,
+      "perPreset": {
+        "researcher": 23,
+        "coder": 20,
+        "analyst": 22,
+        "tester": 21
+      }
+    },
+    "treeDiff": {
+      "researcher": "tool rows 4 → 4, customSkillDirs + skill-masks/researcher первым, policy — → deny [\"$mcp\"]",
+      "coder": "tool rows 5 → 5, customSkillDirs + skill-masks/coder первым, policy — → deny [\"$mcp\"]",
+      "analyst": "tool rows 6 → 6, customSkillDirs + skill-masks/analyst первым, policy — → deny [\"$mcp\"]",
+      "tester": "tool rows 6 → 6, customSkillDirs + skill-masks/tester первым, policy — → deny [\"$mcp\"]",
+      "chief": "без изменений (tool rows 12 → 12, policy —, customSkillDirs прежний)"
+    },
+    "log": "/tmp/deploy-boot/logs/apply-deploy5.log"
+  },
+  "mounts": {
+    "dumpConfigGrep": "# == dsh-tool-visibility, patched by /tmp/deploy-boot/home/profiles/web/cordis.patch.yml",
+    "policyBlockVerbatim": [
+      "- id: tool-visibility",
+      "  name: dsh-tool-visibility",
+      "  config:",
+      "    policies:",
+      "      researcher:",
+      "        deny:",
+      "          - $mcp",
+      "      coder:",
+      "        deny:",
+      "          - $mcp",
+      "      analyst:",
+      "        deny:",
+      "          - $mcp",
+      "      tester:",
+      "        deny:",
+      "          - $mcp"
+    ],
+    "presetsInProfile": [
+      "researcher",
+      "coder",
+      "analyst",
+      "tester",
+      "chief"
+    ]
+  },
+  "presets": {
+    "researcher": {
+      "preset": "researcher",
+      "systemPromptChars": 6310,
+      "prompt": {
+        "headings": [
+          "## Web search (free-search)"
+        ],
+        "hasMcpResourceServers": false,
+        "mcpServerHeadings": []
+      },
+      "tools": {
+        "total": 74,
+        "mcp": 0,
+        "byServer": {},
+        "tokens": 14626
+      },
+      "skills": {
+        "names": [
+          "quick-research",
+          "universal-analysis"
+        ],
+        "count": 2
+      },
+      "turnEnds": [
+        "error",
+        "completed"
+      ],
+      "toolCalls": [
+        {
+          "name": "read"
+        },
+        {
+          "name": "skill"
+        },
+        {
+          "name": "glob"
+        },
+        {
+          "name": "glob"
+        }
+      ],
+      "toolResults": [
+        {
+          "callId": "call_c690226a5a8d49b194a30515",
+          "isError": false,
+          "text": "<path>/tmp/deploy-boot/work/sample.txt</path>\n<type>file</type>\n<content>\n1: deploy-boot sample\n2: line2\n\n(End of file - total 2 lines)\n</content>"
+        },
+        {
+          "callId": "call_9d04c8a2a73a489cb210a31a",
+          "isError": false,
+          "text": "<skill_content name=\"quick-research\">\n<skill_resources>\nBase directory for this skill: /home/sfx/.dsh/skill-pools/researcher/quick-research\nResolve relative paths mentioned by this skill against the base directory before"
+        },
+        {
+          "callId": "call_c0662b63e1ce48b8a7f3f734",
+          "isError": false,
+          "text": "No files found"
+        },
+        {
+          "callId": "call_4395842f466f4e3c8276e3da",
+          "isError": false,
+          "text": "sample.txt"
+        }
+      ]
+    },
+    "tester": {
+      "preset": "tester",
+      "systemPromptChars": 8703,
+      "prompt": {
+        "headings": [
+          "## Web search (free-search)"
+        ],
+        "hasMcpResourceServers": false,
+        "mcpServerHeadings": []
+      },
+      "tools": {
+        "total": 81,
+        "mcp": 0,
+        "byServer": {},
+        "tokens": 16085
+      },
+      "skills": {
+        "names": [
+          "frontend-backend-link-check",
+          "responsive-visual-qa",
+          "systematic-debugging",
+          "universal-testing"
+        ],
+        "count": 4
+      },
+      "turnEnds": [
+        "completed"
+      ],
+      "toolCalls": [],
+      "toolResults": []
+    },
+    "coder": {
+      "preset": "coder",
+      "systemPromptChars": 6582,
+      "prompt": {
+        "headings": [
+          "## Web search (free-search)"
+        ],
+        "hasMcpResourceServers": false,
+        "mcpServerHeadings": []
+      },
+      "tools": {
+        "total": 78,
+        "mcp": 0,
+        "byServer": {},
+        "tokens": 15845
+      },
+      "skills": {
+        "names": [
+          "frontend-backend-link-check",
+          "frontend-design",
+          "plan-mod",
+          "stitch-mcp",
+          "systematic-debugging"
+        ],
+        "count": 5
+      },
+      "turnEnds": [
+        "completed"
+      ],
+      "toolCalls": [],
+      "toolResults": []
+    },
+    "analyst": {
+      "preset": "analyst",
+      "systemPromptChars": 7928,
+      "prompt": {
+        "headings": [
+          "## Web search (free-search)"
+        ],
+        "hasMcpResourceServers": false,
+        "mcpServerHeadings": []
+      },
+      "tools": {
+        "total": 78,
+        "mcp": 0,
+        "byServer": {},
+        "tokens": 15485
+      },
+      "skills": {
+        "names": [
+          "google-ads-audit",
+          "marketing-agentic-search-optimizer",
+          "universal-analysis"
+        ],
+        "count": 3
+      },
+      "turnEnds": [
+        "completed"
+      ],
+      "toolCalls": [],
+      "toolResults": []
+    },
+    "chief": {
+      "preset": "chief",
+      "systemPromptChars": 7251,
+      "prompt": {
+        "headings": [
+          "## Web search (free-search)",
+          "## MCP resource servers"
+        ],
+        "hasMcpResourceServers": true,
+        "mcpServerHeadings": []
+      },
+      "tools": {
+        "total": 229,
+        "mcp": 141,
+        "byServer": {
+          "bitwarden": 59,
+          "google-ads": 31,
+          "google-analytics": 23,
+          "google-drive": 16,
+          "google-tag-manager": 12
+        },
+        "tokens": 41418
+      },
+      "skills": {
+        "names": [
+          "dispatching-parallel-agents",
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx",
+          "plan-mod",
+          "quick-research"
+        ],
+        "count": 7
+      },
+      "turnEnds": [
+        "completed"
+      ],
+      "toolCalls": [
+        {
+          "name": "mcp__google-ads__ads_account"
+        }
+      ],
+      "toolResults": [
+        {
+          "callId": "call_d07ccdfbc4bd481b843846d5",
+          "isError": false,
+          "text": "{\n  \"customer_id\": \"4830458017\",\n  \"name\": \"gdgooglesharmaxrb\",\n  \"currency\": \"USD\",\n  \"time_zone\": \"Europe/Minsk\",\n  \"manager\": false,\n  \"status\": \"ENABLED\",\n  \"resource_name\": \"customers/4830458017\",\n  \"accessible_cust"
+        }
+      ]
+    },
+    "chief->researcher subagent": {
+      "preset": "researcher",
+      "systemPromptChars": 6310,
+      "prompt": {
+        "headings": [
+          "## Web search (free-search)"
+        ],
+        "hasMcpResourceServers": false,
+        "mcpServerHeadings": []
+      },
+      "tools": {
+        "total": 74,
+        "mcp": 0,
+        "byServer": {},
+        "tokens": 14626
+      },
+      "skills": {
+        "names": [
+          "quick-research",
+          "universal-analysis"
+        ],
+        "count": 2
+      },
+      "turnEnds": [
+        "completed"
+      ],
+      "toolCalls": [],
+      "toolResults": []
+    },
+    "default (no agentPreset)": {
+      "preset": "chief",
+      "systemPromptChars": 7251,
+      "prompt": {
+        "headings": [
+          "## Web search (free-search)",
+          "## MCP resource servers"
+        ],
+        "hasMcpResourceServers": true,
+        "mcpServerHeadings": []
+      },
+      "tools": {
+        "total": 229,
+        "mcp": 141,
+        "byServer": {
+          "bitwarden": 59,
+          "google-ads": 31,
+          "google-analytics": 23,
+          "google-drive": 16,
+          "google-tag-manager": 12
+        },
+        "tokens": 41418
+      },
+      "skills": {
+        "names": [
+          "dispatching-parallel-agents",
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx",
+          "plan-mod",
+          "quick-research"
+        ],
+        "count": 7
+      },
+      "turnEnds": [
+        "completed"
+      ],
+      "toolCalls": [],
+      "toolResults": []
+    }
+  },
+  "verbatim": {
+    "chiefMcpSection": "## MCP resource servers\n\nUse list_mcp_resources, list_mcp_resource_templates, or read_mcp_resource with one of these names as the server argument: [\"bitwarden\",\"google-ads\",\"google-analytics\",\"google-drive\",\"google-tag-manager\"].\n\nPrefer showing the primary results within your final response alongside a brief explanation. Use ![Descriptio",
+    "chiefHeadings": [
+      "## Web search (free-search)",
+      "## MCP resource servers"
+    ],
+    "researcherHeadings": [
+      "## Web search (free-search)"
+    ],
+    "researcherMcpMentions": [
+      "For GitHub repositories, issues, PRs, or code, prefer the GitHub MCP tools (mcp__github__*) first; the github engine of domain_search is a lightweight fallback."
+    ]
+  },
+  "notVerified": [
+    "Живой профиль не деплоился и не рестартовался (по условию): маска проверена только на копии.",
+    "Устойчивость под нагрузкой/долгий аптайм не проверялись.",
+    "Наличие пресетов вне политики (standard/ptc/minimal) проверить нельзя: в этом профиле их нет — вместо этого проверен chief и сессия без agentPreset.",
+    "Ошибка плагина «policy по несуществующему пресету» не воспроизводилась: в профиле нет такого пресета."
+  ],
+  "deviations": [
+    {
+      "id": "D1",
+      "kind": "defect (env/workflow)",
+      "severity": "medium",
+      "what": "`apply deploy` не может сам поставить плагин в копию профиля вне $HOME: pnpm 12 выбирает store рядом с копией (/tmp/.pnpm-store/v11) и падает ERR_PNPM_UNEXPECTED_STORE, потому что node_modules скопирован из store /home/sfx/.local/share/pnpm/store/v11.",
+      "where": "apply deploy → шаг 1 `dsh plugin --profile web add /home/sfx/work/code/dsh-control-b/plugin` (env: DSH_HOME выводится из --target-copy)",
+      "env": "/tmp/deploy-boot/home/profiles/web, pnpm v12.21.0 из ~/.dsh/bin/pnpm, node v24.22.3",
+      "steps": "cp -a ~/.dsh/profiles/web /tmp/deploy-boot/home/profiles/web; node src/cli.ts apply deploy --profile web --target-copy /tmp/deploy-boot/home/profiles/web (PATH=/home/sfx/.dsh/bin:$PATH)",
+      "expected": "пакет ставится, гейт проходит, патч пишется",
+      "actual": "exit 1: \"Error: ERR_PNPM_UNEXPECTED_STORE ... pnpm now wants to use the store at /tmp/.pnpm-store/v11 ... (This error may happen if the node_modules was installed with a different major version of pnpm)\". Первый запуск без writable XDG_RUNTIME_DIR падал раньше: \"Failed to open the store operation lock at /run/user/1000/pnpm-store-operation-locks-1000/all-stores.lock: Permission denied\".",
+      "workaroundsTried": "XDG_RUNTIME_DIR=/tmp/deploy-boot/xdg — снял ошибку lock, но не store; .npmrc (store-dir + package-import-method=copy) в копии профиля — игнорируется pnpm 12; npm_config_store_dir / NPM_CONFIG_STORE_DIR — игнорируются",
+      "howFixedInTest": "ручной повтор строки из ошибки с флагами: dsh plugin --profile web add <repo>/plugin --store-dir /home/sfx/.local/share/pnpm/store/v11 --package-import-method=copy; затем apply deploy пропустил install и завершился exit 0",
+      "repro": "повторить cp+apply без флагов на свежей копии"
+    },
+    {
+      "id": "D2",
+      "kind": "defect (docs/help vs parser, work-in-progress tree)",
+      "severity": "low",
+      "what": "Справка и текст обхода в рабочем дереве упоминают `--pnpm-flag=--store-dir=... --pnpm-flag=--package-import-method=copy`, но парсер CLI такой опции не знает; более того, на момент проверки src/cli.ts не парсится (ERR_INVALID_TYPESCRIPT_SYNTAX, строка 63 файла).",
+      "where": "/home/sfx/work/code/dsh-control-b/src/cli.ts:63, src/commands/deploy.ts:206,512, src/lib/deploy.ts:153",
+      "env": "рабочее дерево, mtime src/cli.ts 16:31:41, src/commands/deploy.ts 16:31:20, src/lib/deploy.ts 16:30:45 (правки шли параллельно моему прогону)",
+      "steps": "node src/cli.ts apply deploy --profile web --target-copy <копия> --pnpm-flag=--store-dir=/home/sfx/.local/share/pnpm/store/v11",
+      "expected": "флаг уходит в `dsh plugin add ... --store-dir ...`",
+      "actual": "SyntaxError [ERR_INVALID_TYPESCRIPT_SYNTAX]: Expected a semicolon (src/cli.ts:63) — cli.ts не загружается вообще",
+      "note": "Прод-код не правил; это чужие незакоммиченные правки (git status: M src/cli.ts, M src/commands/deploy.ts, M src/lib/deploy.ts). Мой успешный apply deploy выполнен раньше (16:22), когда дерево парсилось."
+    },
+    {
+      "id": "D3",
+      "kind": "expectation mismatch (не дефект)",
+      "severity": "info",
+      "what": "Ожидание из задачи «tester: systematic-debugging, universal-testing (2)» не совпало с фактом: у tester 4 скилла.",
+      "actual": "systematic-debugging, universal-testing, frontend-backend-link-check, responsive-visual-qa (4)",
+      "why": "закоммиченный allow-list в src/lib/deploy.ts (HEAD b82e870) для tester содержит 4 имени; docs/deploy.md перечисляет те же 4; 21 заглушка = 25 кандидатов − 4 разрешённых",
+      "howVerifed": "session request/header + skill-catalog у новой сессии tester; sha256 патча 8666d8b0..., stub files perPreset tester=21"
+    },
+    {
+      "id": "D4",
+      "kind": "test-env",
+      "severity": "info",
+      "what": "Первый ход researcher завершился turn/end error MISSING_CREDENTIAL: изолированный DSH_HOME не содержал .credentials.yaml.",
+      "actual": "llm-pi-ai: no credential for provider route \"opencode-go\" ... OPENCODE_GO_API_KEY is not set",
+      "howFixedInTest": "скопирован ~/.dsh/.credentials.yaml (только чтение живого) в /tmp/deploy-boot/home; повторный ход — completed",
+      "note": "к плагину/маске отношения не имеет; секреты в артефакты не попали"
+    }
+  ],
+  "observations": [
+    "researcher: glob с абсолютным шаблоном /tmp/deploy-boot/work/**/*.txt вернул \"No files found\", повторный вызов нашёл sample.txt — поведение glob, не маски.",
+    "Профиль содержит только 5 пресетов (researcher/coder/analyst/tester/chief); пресетов standard/ptc/minimal нет.",
+    "Все живые MCP-серверы поднялись на копии (chief byServer: bitwarden 59, google-ads 31, google-analytics 23, google-drive 16, google-tag-manager 12)."
+  ]
+}
