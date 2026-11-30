@@ -1,0 +1,184 @@
+{
+ "generatedAt": "2026-11-30T11:57:00+03:00",
+ "environment": {
+  "method": "isolated DSH_HOME=/tmp/d-mcp/home, copy of ~/.dsh/profiles/web, 127.0.0.1:18080, RPC /api/<ns>/<method>, session.v4.jsonl.zstd via zstdcat",
+  "engine": "@deepseek-ai/dsh 0.2.2-rc.5",
+  "tokenFormula": "tokens = ceil(JSON.stringify(header.tools).length / 4) + 4 (@deepseek-ai/dsh-token-meter 0.2.2-rc.5)",
+  "prompt": "один ход 'ответь одним словом: ok' на пресет",
+  "liveProfileSha256Before": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+  "liveProfileSha256After": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0"
+ },
+ "base": {
+  "researcher": {
+   "tools": 218,
+   "tokens": 38452
+  },
+  "coder": {
+   "tools": 222,
+   "tokens": 39671
+  },
+  "analyst": {
+   "tools": 222,
+   "tokens": 39311
+  },
+  "tester": {
+   "tools": 225,
+   "tokens": 39910
+  },
+  "chief": {
+   "tools": 229,
+   "tokens": 41418
+  }
+ },
+ "baseVerification": {
+  "source": "M1 baseline evidence + reproduced in this copy",
+  "mcpAllPresets": 141,
+  "measured": {
+   "tester": {
+    "tools": 225,
+    "tokens": 39910
+   },
+   "researcher": {
+    "tools": 218,
+    "tokens": 38452
+   },
+   "chief": {
+    "tools": 229,
+    "tokens": 41418
+   }
+  }
+ },
+ "d0": {
+  "change": "copy only: enabled:false on all five mcp-manager servers (google-drive, google-ads, google-analytics, google-tag-manager, bitwarden); dump-config exit 0",
+  "researcher": {
+   "tools": 74,
+   "mcp": 0,
+   "tokens": 14626,
+   "deltaTools": -144,
+   "deltaTokens": -23826,
+   "deltaTokensPct": 61.96
+  },
+  "chief": {
+   "tools": 85,
+   "mcp": 0,
+   "tokens": 17593,
+   "deltaTools": -144,
+   "deltaTokens": -23825,
+   "deltaTokensPct": 57.52
+  },
+  "removedNativeTools": [
+   "list_mcp_resource_templates",
+   "list_mcp_resources",
+   "read_mcp_resource"
+  ],
+  "processes": 0,
+  "dumpConfigExit": 0
+ },
+ "d1": {
+  "isolation": {
+   "testerSeesProbe": true,
+   "probeTools": [
+    "mcp__probe__probe_ping",
+    "mcp__probe__probe_echo",
+    "mcp__probe__probe_env"
+   ],
+   "othersSeeProbe": false,
+   "credentialExpanded": true,
+   "credentialRefUsed": "PROBE_TEST_TOKEN",
+   "credentialValueLength": 16,
+   "researcherHeaderTools": 218,
+   "researcherHeaderMcp": 141,
+   "researcherProbeTools": 0,
+   "chiefHeaderTools": 229,
+   "chiefHeaderMcp": 141,
+   "chiefProbeTools": 0,
+   "testerCallProof": "mcp__probe__probe_env returned tool/result text equal byte-for-byte to the test credential value from the copy's .credentials.yaml (value not stored in this artifact)",
+   "researcherCallProof": "researcher turn 2: header has no mcp__probe__*; model replied the tool is absent from the session; no tool-call event emitted"
+  },
+  "mcpConfigYamlSanitized": true,
+  "secretLiteralInYaml": 0,
+  "secretLiteralInDumpConfig": 0,
+  "dumpConfigExit": 0,
+  "credentialRefGrammar": "template token = \\$\\{credential:([A-Za-z_][A-Za-z0-9_]*)\\} (dsh-mcp-client/src/templates.ts:14); 'probe/test-token' is not a valid CredentialRef, so refs.PROBE_TEST_TOKEN was used",
+  "minimalWorkingShape": "nested cordis:group with isolate {credentials:true} -> rows: dsh-credentials-local (id credentials), dsh-mcp-client with row-level inject [tools, credentials]; a plain sibling row fails",
+  "failedVariants": [
+   "preset rows 'credentials' + 'dsh-mcp-client' as siblings: agent-preset/invalid, 'service \"credentials\" has been registered at <LocalCredentialProvider>' plus 'MCP credential templates require a credentials provider'",
+   "nested group isolate {credentials:true} without row-level inject: agent-preset/invalid, 'MCP credential templates require a credentials provider' (mcp-client activates before the provider is active)"
+  ],
+  "testerResult": {
+   "tools": 228,
+   "mcp": 144,
+   "tokens": 40058,
+   "systemPromptChars": 9208
+  }
+ },
+ "d2": {
+  "globalStillVisible": true,
+  "globalMcpPerPreset": 141,
+  "declarativeHideAvailable": false,
+  "notes": [
+   "researcher and chief keep all 141 mcp__* from the global mcp-manager plane in the D1 build",
+   "per-preset client only adds: tester 225 -> 228 tools (+3 probe), tokens 39910 -> 40058 (+148)",
+   "no 'restrict' key anywhere in --dump-config or --dump-config-schema output (0 matches); no config field in dsh-mcp-client / dsh-mcp-manager / dsh-agent-preset READMEs",
+   "only hidden path is the runtime API ctx.tools.restrict(filter) from a plugin in agent scope (dsh-tools/src/index.ts:162,165,182; README:88), not a YAML knob",
+   "mcp-manager README:32: the manager governs the global plane only"
+  ],
+  "schemaDumpNote": "--dump-config-schema exits 1 even on the pristine copy (10 \"unrecognized Loader tree carrier\" errors); 0 occurrences of restrict in the emitted JSON; --dump-config exits 0 and also has 0 occurrences"
+ },
+ "d3": {
+  "processes": {
+   "before": 5,
+   "after": 6,
+   "d0": 0,
+   "beforeList": [
+    "bitwarden",
+    "google-drive",
+    "google-ads",
+    "google-analytics",
+    "google-tag-manager"
+   ],
+   "afterList": [
+    "bitwarden",
+    "google-drive",
+    "google-ads",
+    "google-analytics",
+    "google-tag-manager",
+    "probe"
+   ],
+   "probeCountWithFourTesterSessions": 1,
+   "note": "probe process exists at Host boot from the mounted tester preset; three/four sequential tester sessions did not add more"
+  },
+  "spawnLatencyMs": {
+   "before": [
+    390,
+    314,
+    258
+   ],
+   "beforeMedian": 314,
+   "after": [
+    675,
+    272,
+    266,
+    445
+   ],
+   "afterMedian": 358.5,
+   "note": "session.createAt -> first request/header.time; sample counts 3 vs 4; single cold sample per build (390 before, 675 after) inflated by first-session tool sync"
+  },
+  "systemPromptDeltaChars": 274,
+  "systemPromptDeltaBreakdown": {
+   "serverInstructionsChars": 241,
+   "attributionBlockChars": 266,
+   "resourceServerListExtra": 8
+  },
+  "contextDelta": {
+   "tools": 3,
+   "tokens": 148
+  }
+ },
+ "notVerified": [
+  "concurrent subagents (two tester agents alive at once) process multiplier and latency",
+  "behaviour when the probe server dies after startup (reconnect path)",
+  "tool-list-change notifications from the probe server",
+  "hidden-by-restrict experiment (needs a plugin; not implemented here)"
+ ]
+}
