@@ -207,6 +207,48 @@ node src/cli.ts mask skills --preset researcher \
 
 Маска меняет **видимость**, а не безопасность: она не мешает обойти ограничение через `bash` и не снимает `tool-office` (инструменты офиса монтируются отдельной строкой).
 
+## Точечные ручки: `mcp set` и `skills …`
+
+Три сценария, которые раньше требовали JSON-интента, стали командами. Схема у всех
+одна: по умолчанию печатается план, запись — только с `--apply`, перед записью гейт
+`--dump-config`/`--dump-config-schema`, после — бэкап и `sha256` до/после, повтор в том
+же состоянии даёт «без изменений». Полная таблица «сценарий → команда → что меняется →
+как откатить» и оговорки про гранулярность движка — в [docs/controls.md](docs/controls.md).
+
+```bash
+# закрыть MCP у пресета (политика tool-visibility: policies.<id>.deny += $mcp)
+node src/cli.ts mcp set --preset chief --state hidden --target-copy /tmp/verify
+node src/cli.ts mcp set --preset chief --state hidden --target-copy /tmp/verify --apply
+
+# открыть MCP: ключ policies.<id> удаляется целиком, а не обнуляется
+node src/cli.ts mcp set --preset researcher --state available --target-copy /tmp/verify --apply
+
+# каталоги скиллов пресета
+node src/cli.ts skills catalog --preset coder --add ~/my-skills --target-copy /tmp/verify --apply
+node src/cli.ts skills catalog --preset coder --remove ~/old-skills --target-copy /tmp/verify --apply
+
+# один скилл: выдать (копия или симлинк) и отобрать (маска, источники не двигаются)
+node src/cli.ts skills grant  --preset coder --skill my-skill --from ~/my-skills --target-copy /tmp/verify --apply
+node src/cli.ts skills revoke --preset coder --skill my-skill --target-copy /tmp/verify --apply
+
+# откат файлов вместе с патчем: манифест, который пишет каждое применение
+node src/cli.ts skills undo --profile web --target-copy /tmp/verify
+```
+
+`rollback` возвращает только патч; `skills undo` проигрывает манифест из
+`<профиль>/.dsh-control/undo/` — удаляет созданные файлы и каталоги, возвращает снятые
+заглушки, восстанавливает патч из бэкапа и печатает `sha256` до/после. Каждое
+проигранное применение переименовывается в `*.done.json`, поэтому повторный
+`skills undo --last` откатывает следующий шаг истории.
+
+**Гранулярность движка директорная.** «Отобрать один скилл» — это маска: заглушка
+`SKILL.md` с `disable-model-invocation: true` в каталоге, который объявлен первым в
+`customSkillDirs`. Копия скилла в пуле остаётся на месте, источники не двигаются.
+
+**Копия профиля пишется только внутри себя.** Если `customSkillDirs` указывает на живой
+профиль или живой `$DSH_HOME/skill-pools`, команда на копии заменяет такой entry путём
+внутри копии и пишет об этом `note`: правка не должна задевать живую установку.
+
 ## Полный деплой маски: `plan deploy` / `apply deploy`
 
 `mask skills` — один пресет и только скиллы. Полный деплой ставит всё сразу:
@@ -374,7 +416,14 @@ npm run selfcheck
 | `--allow <a,b,c>` | `mask skills`: разрешённые имена скиллов, остальные скрываются |
 | `--allow-none` | `mask skills`: скрыть всё (пустой allow) — требуется явно |
 | `--apply` | `mask skills`: записать заглушки и правку `customSkillDirs` |
-| `--dry-run` | `mask skills`: только план (режим по умолчанию) |
+| `--dry-run` | только план (режим по умолчанию у всех команд записи) |
+| `--state <s>` | `mcp set`: `hidden` (добавить `$mcp` в политику) или `available` (удалить ключ политики) |
+| `--add <dir>` | `skills catalog`: каталог скиллов добавить (можно повторять) |
+| `--remove <dir>` | `skills catalog`: каталог скиллов убрать (можно повторять) |
+| `--skill <name>` | `skills grant`/`revoke`: имя одного скилла |
+| `--from <dir>` | `skills grant`: где искать скилл (каталог скиллов или сам скилл) |
+| `--mode <m>` | `skills grant`: `copy` (по умолчанию) или `link` (симлинк) |
+| `--manifest <file>` | `skills undo`: конкретный манифест (по умолчанию последний) |
 | `--format table\|json` | формат отчёта, по умолчанию `table` |
 | `-h`, `--help` | справка |
 | `-v`, `--version` | версия |
@@ -492,7 +541,7 @@ npm run selfcheck
 
 ## План и границы
 
-Архитектура, разбивка на пакеты A–D и критерии приёмки v0 — в [docs/v0-plan.md](docs/v0-plan.md). Кратко: команды `check` → `plan` → `apply` → `diff` → `rollback`, плюс `mask skills` и полный деплой `plan deploy` / `apply deploy`; целевой слой записи — только профильный `cordis.patch.yml` (плюс пакет плагина и заглушки, которые деплой ставит отдельными шагами); живой профиль и home-слой вне v0; рестарт сервиса — только вручную оператором.
+Архитектура, разбивка на пакеты A–D и критерии приёмки v0 — в [docs/v0-plan.md](docs/v0-plan.md). Кратко: команды `check` → `plan` → `apply` → `diff` → `rollback`, плюс точечные ручки `mcp set`, `skills catalog|grant|revoke|undo`, `mask skills` и полный деплой `plan deploy` / `apply deploy`; целевой слой записи — только профильный `cordis.patch.yml` (плюс пакет плагина и заглушки, которые деплой ставит отдельными шагами); живой профиль и home-слой вне v0; рестарт сервиса — только вручную оператором.
 
 ## Лицензия
 

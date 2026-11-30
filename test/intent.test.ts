@@ -12,6 +12,9 @@ const VALID = {
     { op: 'addPresetPluginRow', preset: 'coder', row: { id: 'tool-x', name: '@x/tool-x' }, position: 1 },
     { op: 'addTopLevelPluginRow', row: { id: 'tool-visibility', name: 'dsh-tool-visibility' }, position: 0 },
     { op: 'setPresetRowConfigField', preset: 'coder', row: 'tool-x', path: 'config.a.b', value: 3 },
+    { op: 'setTopLevelRowConfigField', row: 'tool-visibility', path: ['policies', 'chief', 'deny'], value: ['$mcp'] },
+    { op: 'removeConfigKey', scope: 'top-level', row: 'tool-visibility', path: ['policies', 'chief'] },
+    { op: 'removeConfigKey', scope: 'preset', preset: 'coder', row: 'tool-fs', path: 'read' },
     { op: 'removePresetPluginRow', preset: 'coder', row: 'tool-x' },
     {
       op: 'setSubagentAgentOption',
@@ -35,19 +38,35 @@ function problemsOf(value: unknown): string[] {
 
 test('a complete intent parses into typed operations', () => {
   const ops = parseIntentValue(VALID);
-  assert.equal(ops.length, 6);
+  assert.equal(ops.length, 9);
   assert.deepEqual(ops[0], { op: 'setPresetSkillDirs', preset: 'researcher', dirs: ['/a', '/b'] });
   assert.deepEqual(ops[2], {
     op: 'addTopLevelPluginRow',
     row: { id: 'tool-visibility', name: 'dsh-tool-visibility' },
     position: 0,
   });
-  assert.deepEqual(ops[4], { op: 'removePresetPluginRow', preset: 'coder', row: 'tool-x' });
+  assert.deepEqual(ops[4], {
+    op: 'setTopLevelRowConfigField',
+    row: 'tool-visibility',
+    path: ['policies', 'chief', 'deny'],
+    value: ['$mcp'],
+  });
+  assert.deepEqual(ops[5], { op: 'removeConfigKey', scope: 'top-level', row: 'tool-visibility', path: ['policies', 'chief'] });
+  assert.deepEqual(ops[6], {
+    op: 'removeConfigKey',
+    scope: 'preset',
+    preset: 'coder',
+    row: 'tool-fs',
+    path: 'read',
+  });
+  assert.deepEqual(ops[7], { op: 'removePresetPluginRow', preset: 'coder', row: 'tool-x' });
   assert.deepEqual(INTENT_OPS, [
     'setPresetSkillDirs',
     'addPresetPluginRow',
     'addTopLevelPluginRow',
     'setPresetRowConfigField',
+    'setTopLevelRowConfigField',
+    'removeConfigKey',
     'removePresetPluginRow',
     'setSubagentAgentOption',
   ]);
@@ -164,7 +183,7 @@ test('loadIntent reads a file and explains JSON syntax errors', () => {
   fs.writeFileSync(good, JSON.stringify(VALID), 'utf8');
   fs.writeFileSync(bad, '{"ops": [', 'utf8');
   try {
-    assert.equal(loadIntent(good).length, 6);
+    assert.equal(loadIntent(good).length, 9);
     assert.throws(() => loadIntent(bad), (error: unknown) => {
       assert.ok(error instanceof IntentError);
       assert.match(error.message, /не является корректным JSON/);
@@ -174,4 +193,50 @@ test('loadIntent reads a file and explains JSON syntax errors', () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('removeConfigKey needs a scope and a preset only for scope=preset', () => {
+  assert.match(
+    problemsOf({ ops: [{ op: 'removeConfigKey', scope: 'top-level', preset: 'chief', row: 'r', path: 'a' }] }).join('\n'),
+    /поле "preset" допустимо только при scope=preset/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'removeConfigKey', scope: 'preset', row: 'r', path: 'a' }] }).join('\n'),
+    /поле "preset" должно быть непустой строкой/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'removeConfigKey', scope: 'row', row: 'r', path: 'a' }] }).join('\n'),
+    /"scope" должно быть "preset" или "top-level"/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'removeConfigKey', scope: 'top-level', row: 'r' }] }).join('\n'),
+    /поле "path" должно быть строкой/,
+  );
+});
+
+test('setTopLevelRowConfigField validates its path like a preset row field', () => {
+  assert.match(
+    problemsOf({ ops: [{ op: 'setTopLevelRowConfigField', row: 'r', value: 1 }] }).join('\n'),
+    /поле "path" должно быть строкой/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'setTopLevelRowConfigField', row: 'r', path: '', value: 1 }] }).join('\n'),
+    /не должно быть пустым/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'setTopLevelRowConfigField', row: 'r', path: 'a..b', value: 1 }] }).join('\n'),
+    /пустой сегмент/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'setTopLevelRowConfigField', row: 'r', path: 'a' }] }).join('\n'),
+    /отсутствует поле "value"/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'setTopLevelRowConfigField', row: '', path: 'a', value: 1 }] }).join('\n'),
+    /поле "row" должно быть непустой строкой/,
+  );
+  assert.match(
+    problemsOf({ ops: [{ op: 'setTopLevelRowConfigField', row: 'r', path: 'a', value: 1, extra: true }] }).join('\n'),
+    /неизвестное поле "extra"/,
+  );
 });

@@ -431,3 +431,142 @@ test('OpError is exposed for callers that build their own reports', () => {
   assert.equal(new OpError('X', 'message').code, 'X');
   assert.equal(new OpError('X', 'message').name, 'OpError');
 });
+
+/* ---------------------------------------------------------------------------
+ * Top-level rows: the `tool-visibility` policy lives outside every preset, so
+ * `mcp set` needs a field setter and a key remover that work there.
+ * ------------------------------------------------------------------------- */
+
+const POLICY_PATCH = [
+  '- id: tool-visibility',
+  '  name: dsh-tool-visibility',
+  '  config:',
+  '    policies:',
+  '      researcher:',
+  '        deny:',
+  '          - $mcp',
+  '      coder:',
+  '        deny:',
+  '          - $mcp',
+  '          - bash',
+  '',
+].join('\n');
+
+const POLICY_TEXT = `${POLICY_PATCH}\n# конец файла\n`;
+
+/** Top-level rows of a patch, the way the loader sees them. */
+function topRow(text: string, id: string): Plain {
+  const rows = parsePlain(text) as Plain[];
+  const flatten = (entry: Plain): Plain[] => {
+    const insert = entry['insert'];
+    return Array.isArray(insert) ? (insert as Plain[]) : [entry];
+  };
+  for (const entry of rows) {
+    for (const row of flatten(entry)) {
+      if (row['id'] === id) return row;
+    }
+  }
+  throw new Error(`row ${id} not found`);
+}
+
+test('setTopLevelRowConfigField edits the policy of one preset and nothing else', () => {
+  const result = applyOps(POLICY_TEXT, [
+    {
+      op: 'setTopLevelRowConfigField',
+      row: 'tool-visibility',
+      path: ['policies', 'analyst', 'deny'],
+      value: ['$mcp'],
+    },
+  ]);
+  assert.equal(result.ok, true);
+  assert.equal(result.outcomes[0]?.status, 'applied');
+  const config = topRow(result.text, 'tool-visibility')['config'] as Plain;
+  const policies = config['policies'] as Plain;
+  assert.deepEqual(policies['analyst'], { deny: ['$mcp'] });
+  assert.deepEqual(policies['researcher'], { deny: ['$mcp'] });
+  assert.deepEqual(policies['coder'], { deny: ['$mcp', 'bash'] }, 'other presets keep their lists');
+  assert.ok(result.text.endsWith('# конец файла\n'), 'trailing comments survive');
+});
+
+test('setTopLevelRowConfigField is idempotent and keeps a sibling policy entry', () => {
+  const once = applyOps(POLICY_TEXT, [
+    { op: 'setTopLevelRowConfigField', row: 'tool-visibility', path: 'policies.coder.deny', value: ['$mcp'] },
+  ]);
+  assert.equal(once.outcomes[0]?.status, 'applied');
+  const changed = diffChangedLines(POLICY_TEXT, once.text);
+  assert.deepEqual(changed, ['-          - bash'], 'only the extra entry disappears');
+
+  const twice = applyOps(once.text, [
+    { op: 'setTopLevelRowConfigField', row: 'tool-visibility', path: 'policies.coder.deny', value: ['$mcp'] },
+  ]);
+  assert.equal(twice.outcomes[0]?.status, 'unchanged');
+  assert.equal(twice.text, once.text);
+});
+
+test('setTopLevelRowConfigField refuses a missing row and a bad path', () => {
+  const missing = applyOps(POLICY_TEXT, [
+    { op: 'setTopLevelRowConfigField', row: 'nope', path: 'a', value: 1 },
+  ]);
+  assert.equal(missing.ok, false);
+  assert.match(missing.outcomes[0]?.message ?? '', /нет строки "nope"/);
+  assert.equal(missing.text, POLICY_TEXT);
+
+  const badPath = applyOps(POLICY_TEXT, [
+    { op: 'setTopLevelRowConfigField', row: 'tool-visibility', path: 'policies.__proto__.x', value: 1 },
+  ]);
+  assert.equal(badPath.ok, false);
+  assert.match(badPath.outcomes[0]?.message ?? '', /запрещённый сегмент/);
+});
+
+test('removeConfigKey deletes the key instead of writing an empty value', () => {
+  const result = applyOps(POLICY_TEXT, [
+    { op: 'removeConfigKey', scope: 'top-level', row: 'tool-visibility', path: ['policies', 'researcher'] },
+  ]);
+  assert.equal(result.ok, true);
+  assert.equal(result.outcomes[0]?.status, 'applied');
+  const policies = (topRow(result.text, 'tool-visibility')['config'] as Plain)['policies'] as Plain;
+  assert.equal(Object.hasOwn(policies, 'researcher'), false, 'the key is gone, not empty');
+  assert.deepEqual(policies['coder'], { deny: ['$mcp', 'bash'] });
+  assert.doesNotMatch(result.text, /researcher:/, 'no leftover entry');
+});
+
+test('removeConfigKey is idempotent and tolerates an absent container', () => {
+  const once = applyOps(POLICY_TEXT, [
+    { op: 'removeConfigKey', scope: 'top-level', row: 'tool-visibility', path: ['policies', 'researcher'] },
+  ]);
+  const twice = applyOps(once.text, [
+    { op: 'removeConfigKey', scope: 'top-level', row: 'tool-visibility', path: ['policies', 'researcher'] },
+  ]);
+  assert.equal(twice.outcomes[0]?.status, 'unchanged');
+  assert.equal(twice.text, once.text);
+
+  const absent = applyOps(POLICY_TEXT, [
+    { op: 'removeConfigKey', scope: 'top-level', row: 'tool-visibility', path: ['policies', 'ghost', 'deny'] },
+  ]);
+  assert.equal(absent.outcomes[0]?.status, 'unchanged');
+  assert.equal(absent.text, POLICY_TEXT);
+
+  const absentRow = applyOps(POLICY_TEXT, [
+    { op: 'removeConfigKey', scope: 'top-level', row: 'nope', path: ['policies', 'chief'] },
+  ]);
+  assert.equal(absentRow.outcomes[0]?.status, 'unchanged');
+  assert.equal(absentRow.text, POLICY_TEXT);
+});
+
+test('removeConfigKey works inside a preset row too', () => {
+  const result = applyOps(FIXTURE_TEXT, [
+    { op: 'removeConfigKey', scope: 'preset', preset: 'researcher', row: 'tool-web', path: 'searchMaxResults' },
+  ]);
+  assert.equal(result.ok, true);
+  assert.equal(result.outcomes[0]?.status, 'applied');
+  const config = pluginOf(presetOf(parsePlain(result.text), 'researcher'), 'tool-web')['config'] as Plain;
+  assert.equal(Object.hasOwn(config, 'searchMaxResults'), false);
+  assert.equal(config['fetch'], true, 'siblings stay');
+  assert.equal(config['searchTimeoutMs'], 60000);
+
+  const missingPreset = applyOps(FIXTURE_TEXT, [
+    { op: 'removeConfigKey', scope: 'preset', row: 'tool-web', path: 'fetch' },
+  ]);
+  assert.equal(missingPreset.ok, false);
+  assert.match(missingPreset.outcomes[0]?.message ?? '', /нужен preset id|не найден/);
+});

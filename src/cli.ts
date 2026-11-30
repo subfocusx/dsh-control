@@ -20,6 +20,8 @@ import { fileURLToPath } from 'node:url';
 import { runCheck } from './commands/check.ts';
 import { runApplyDeploy, runPlanDeploy } from './commands/deploy.ts';
 import { runMaskSkills } from './commands/mask.ts';
+import { runMcpSet } from './commands/mcp.ts';
+import { runSkillsCatalog, runSkillsGrant, runSkillsRevoke, runSkillsUndo } from './commands/skills.ts';
 import { runApply, runDiff, runPlan, runRollback } from './commands/write.ts';
 import { DEFAULT_PROFILE } from './lib/paths.ts';
 import type { Format } from './lib/report.ts';
@@ -28,7 +30,7 @@ export const EXIT_OK = 0;
 export const EXIT_ERROR = 1;
 export const EXIT_USAGE = 2;
 
-export const COMMANDS = ['check', 'plan', 'apply', 'diff', 'rollback', 'mask'] as const;
+export const COMMANDS = ['check', 'plan', 'apply', 'diff', 'rollback', 'mask', 'mcp', 'skills'] as const;
 export type Command = (typeof COMMANDS)[number];
 
 const USAGE = `dsh-control — управление возможностями агентских пресетов DSH
@@ -47,6 +49,17 @@ const USAGE = `dsh-control — управление возможностями �
   rollback   восстановить бэкап побайтово (--last или --to <file>)
   mask skills  маски скиллов пресета данными: заглушки SKILL.md + каталог первым
              в customSkillDirs (plan по умолчанию, запись только с --apply)
+  mcp set    закрыть/открыть MCP у пресета: политика tool-visibility
+             (--preset <id> --state hidden|available, plan по умолчанию)
+  skills catalog  добавить/убрать каталог скиллов у пресета
+             (--preset <id> --add <dir> --remove <dir>, plan по умолчанию)
+  skills grant    выдать пресету один скилл: копия или симлинк в его пул,
+             заглушка снимается (--preset <id> --skill <name> [--from <dir>]
+             [--mode copy|link], plan по умолчанию)
+  skills revoke   отобрать один скилл: заглушка-маска, источники не двигаются
+             (--preset <id> --skill <name>, plan по умолчанию)
+  skills undo     откатить последнее применение skills grant/revoke/catalog:
+             убрать созданные файлы и каталоги, вернуть патч из бэкапа
 
 Опции:
   --profile <name>     имя профиля DSH (по умолчанию: ${DEFAULT_PROFILE})
@@ -66,8 +79,16 @@ const USAGE = `dsh-control — управление возможностями �
                        после пути пакета в «dsh plugin --profile <p> add <pkg>»
                        (например --pnpm-flag=--store-dir=/path/store,
                        --pnpm-flag=--package-import-method=copy)
-  --apply              для mask skills: записать заглушки и правку customSkillDirs
-  --dry-run            для mask skills: только план (по умолчанию и так план)
+  --apply              для mask skills / mcp set / skills …: применить план
+                       (без флага команда только печатает его)
+  --dry-run            только план (по умолчанию и так план)
+  --state <s>          mcp set: hidden | available
+  --add <dir>          skills catalog: каталог скиллов добавить (можно повторять)
+  --remove <dir>       skills catalog: каталог скиллов убрать (можно повторять)
+  --skill <name>       skills grant/revoke: имя одного скилла
+  --from <dir>         skills grant: где искать скилл (каталог скиллов или сам скилл)
+  --mode <m>           skills grant: copy (по умолчанию) | link
+  --manifest <file>    skills undo: конкретный манифест (по умолчанию последний)
   --format <fmt>       table | json (по умолчанию: table)
   -h, --help           эта справка
   -v, --version        версия
@@ -84,13 +105,17 @@ const USAGE = `dsh-control — управление возможностями �
 plan deploy — read-only и работает с живым профилем по умолчанию.`;
 
 export type MaskSubcommand = 'skills';
+/** Subcommands of `mcp`: only `set` for now. */
+export type McpSubcommand = 'set';
+/** Subcommands of `skills`. */
+export type SkillsSubcommand = 'catalog' | 'grant' | 'revoke' | 'undo';
 /** Subcommands of `plan` / `apply`; null means the intent-driven base command. */
 export type PlanSubcommand = 'deploy';
 
 export type CliOptions = {
   command: Command | null;
-  /** `mask` / `plan` / `apply` subcommand; null for the base command. */
-  subcommand: MaskSubcommand | PlanSubcommand | null;
+  /** `mask` / `plan` / `apply` / `mcp` / `skills` subcommand; null for the base command. */
+  subcommand: MaskSubcommand | PlanSubcommand | McpSubcommand | SkillsSubcommand | null;
   profile: string;
   format: Format;
   intent: string | null;
@@ -112,6 +137,20 @@ export type CliOptions = {
   dryRun: boolean;
   /** `plan/apply deploy`: pnpm flags appended to `dsh plugin add`, in argv order. */
   pnpmFlags: string[];
+  /** `mcp set`: hidden | available. */
+  state: string | null;
+  /** `skills catalog --add` (repeatable). */
+  addDirs: string[];
+  /** `skills catalog --remove` (repeatable). */
+  removeDirs: string[];
+  /** `skills grant|revoke`: one skill name. */
+  skill: string | null;
+  /** `skills grant`: where to look for the skill. */
+  from: string | null;
+  /** `skills grant`: copy | link. */
+  mode: string | null;
+  /** `skills undo`: explicit manifest file. */
+  manifest: string | null;
   help: boolean;
   version: boolean;
   error: string | null;
@@ -144,6 +183,13 @@ export function parseArgs(argv: string[]): CliOptions {
     apply: false,
     dryRun: false,
     pnpmFlags: [],
+    state: null,
+    addDirs: [],
+    removeDirs: [],
+    skill: null,
+    from: null,
+    mode: null,
+    manifest: null,
     help: false,
     version: false,
     error: null,
@@ -193,13 +239,36 @@ export function parseArgs(argv: string[]): CliOptions {
       options.pnpmFlags.push(value);
       continue;
     }
-    const valued: [string, 'intent' | 'targetCopy' | 'to' | 'preset' | 'ledger' | 'allow'][] = [
+    const repeatable: [string, 'addDirs' | 'removeDirs'][] = [
+      ['--add', 'addDirs'],
+      ['--remove', 'removeDirs'],
+    ];
+    const repeated = repeatable.find(([flag]) => arg === flag || arg.startsWith(`${flag}=`));
+    if (repeated !== undefined) {
+      const [flag, key] = repeated;
+      const value = arg.startsWith(`${flag}=`) ? arg.slice(flag.length + 1) : argv[++index];
+      if (value === undefined || value.length === 0) {
+        options.error = `опция ${flag} требует значение`;
+        return options;
+      }
+      options[key].push(value);
+      continue;
+    }
+    const valued: [
+      string,
+      'intent' | 'targetCopy' | 'to' | 'preset' | 'ledger' | 'allow' | 'state' | 'skill' | 'from' | 'mode' | 'manifest',
+    ][] = [
       ['--intent', 'intent'],
       ['--target-copy', 'targetCopy'],
       ['--to', 'to'],
       ['--preset', 'preset'],
       ['--ledger', 'ledger'],
       ['--allow', 'allow'],
+      ['--state', 'state'],
+      ['--skill', 'skill'],
+      ['--from', 'from'],
+      ['--mode', 'mode'],
+      ['--manifest', 'manifest'],
     ];
     const matched = valued.find(([flag]) => arg === flag || arg.startsWith(`${flag}=`));
     if (matched !== undefined) {
@@ -257,6 +326,43 @@ export function parseArgs(argv: string[]): CliOptions {
       return options;
     }
     options.subcommand = 'skills';
+    if (positionals.length > 2) {
+      options.error = `лишний аргумент: "${positionals[2]}"`;
+      return options;
+    }
+    return rejectPnpmFlags(options);
+  }
+  if (positionals.length > 0 && positionals[0] === 'mcp') {
+    options.command = 'mcp';
+    const sub = positionals[1];
+    if (sub === undefined) {
+      options.error = 'команда mcp требует подкоманду: mcp set';
+      return options;
+    }
+    if (sub !== 'set') {
+      options.error = `неизвестная подкоманда mcp: "${sub}" (ожидается set)`;
+      return options;
+    }
+    options.subcommand = 'set';
+    if (positionals.length > 2) {
+      options.error = `лишний аргумент: "${positionals[2]}"`;
+      return options;
+    }
+    return rejectPnpmFlags(options);
+  }
+  if (positionals.length > 0 && positionals[0] === 'skills') {
+    options.command = 'skills';
+    const sub = positionals[1];
+    const allowed: SkillsSubcommand[] = ['catalog', 'grant', 'revoke', 'undo'];
+    if (sub === undefined) {
+      options.error = 'команда skills требует подкоманду: catalog | grant | revoke | undo';
+      return options;
+    }
+    if (!(allowed as string[]).includes(sub)) {
+      options.error = `неизвестная подкоманда skills: "${sub}" (ожидается catalog, grant, revoke или undo)`;
+      return options;
+    }
+    options.subcommand = sub as SkillsSubcommand;
     if (positionals.length > 2) {
       options.error = `лишний аргумент: "${positionals[2]}"`;
       return options;
@@ -370,6 +476,67 @@ export function main(argv: string[], env: NodeJS.ProcessEnv = process.env): numb
       return runDiff(writeOptions);
     case 'rollback':
       return runRollback(writeOptions);
+    case 'mcp':
+      return runMcpSet({
+        profile: options.profile,
+        preset: options.preset,
+        state: options.state,
+        targetCopy: options.targetCopy,
+        iKnow: options.iKnow,
+        apply: options.apply,
+        format: options.format,
+        env,
+      });
+    case 'skills': {
+      if (options.subcommand === 'catalog') {
+        return runSkillsCatalog({
+          profile: options.profile,
+          preset: options.preset,
+          add: options.addDirs,
+          remove: options.removeDirs,
+          targetCopy: options.targetCopy,
+          iKnow: options.iKnow,
+          apply: options.apply,
+          format: options.format,
+          env,
+        });
+      }
+      if (options.subcommand === 'grant') {
+        return runSkillsGrant({
+          profile: options.profile,
+          preset: options.preset,
+          skill: options.skill,
+          from: options.from,
+          mode: options.mode,
+          targetCopy: options.targetCopy,
+          iKnow: options.iKnow,
+          apply: options.apply,
+          format: options.format,
+          env,
+        });
+      }
+      if (options.subcommand === 'revoke') {
+        return runSkillsRevoke({
+          profile: options.profile,
+          preset: options.preset,
+          skill: options.skill,
+          targetCopy: options.targetCopy,
+          iKnow: options.iKnow,
+          apply: options.apply,
+          format: options.format,
+          env,
+        });
+      }
+      return runSkillsUndo({
+        profile: options.profile,
+        manifest: options.manifest,
+        last: options.last,
+        targetCopy: options.targetCopy,
+        iKnow: options.iKnow,
+        format: options.format,
+        env,
+      });
+    }
     case 'mask':
       return runMaskSkills({
         profile: options.profile,

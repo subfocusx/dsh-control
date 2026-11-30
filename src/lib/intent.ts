@@ -38,6 +38,8 @@ const OP_NAMES = [
   'addPresetPluginRow',
   'addTopLevelPluginRow',
   'setPresetRowConfigField',
+  'setTopLevelRowConfigField',
+  'removeConfigKey',
   'removePresetPluginRow',
   'setSubagentAgentOption',
 ] as const;
@@ -73,6 +75,32 @@ function rejectUnknownKeys(
       problems.push(`${prefix}: неизвестное поле "${key}" (разрешены: ${allowed.join(', ')})`);
     }
   }
+}
+
+/**
+ * Validate a `path` field: a dot path or a list of segments, never empty.
+ * @returns the value unchanged when it is valid, `null` when problems were added.
+ */
+function parsePath(value: unknown, prefix: string, problems: string[]): string | string[] | null {
+  if (typeof value === 'string') {
+    if (value.trim().length === 0) {
+      problems.push(`${prefix}: поле "path" не должно быть пустым`);
+      return null;
+    }
+    for (const segment of value.split('.')) {
+      if (segment.length === 0) problems.push(`${prefix}: в "path" есть пустой сегмент: "${value}"`);
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0 || value.some((segment) => !isNonEmptyString(segment))) {
+      problems.push(`${prefix}: "path" должен быть непустым массивом непустых строк`);
+      return null;
+    }
+    return value as string[];
+  }
+  problems.push(`${prefix}: поле "path" должно быть строкой (dot path) или массивом сегментов`);
+  return null;
 }
 
 function parseOp(raw: unknown, index: number, problems: string[]): WriteOp | null {
@@ -163,19 +191,7 @@ function parseOp(raw: unknown, index: number, problems: string[]): WriteOp | nul
       rejectUnknownKeys(raw, ['op', 'preset', 'row', 'path', 'value'], prefix, problems);
       const preset = nonEmptyString(raw['preset'], 'preset', problems, prefix);
       const rowId = nonEmptyString(raw['row'], 'row', problems, prefix);
-      const path = raw['path'];
-      if (typeof path === 'string') {
-        if (path.trim().length === 0) problems.push(`${prefix}: поле "path" не должно быть пустым`);
-        for (const segment of path.split('.')) {
-          if (segment.length === 0) problems.push(`${prefix}: в "path" есть пустой сегмент: "${path}"`);
-        }
-      } else if (Array.isArray(path)) {
-        if (path.length === 0 || path.some((segment) => !isNonEmptyString(segment))) {
-          problems.push(`${prefix}: "path" должен быть непустым массивом непустых строк`);
-        }
-      } else {
-        problems.push(`${prefix}: поле "path" должно быть строкой (dot path) или массивом сегментов`);
-      }
+      const path = parsePath(raw['path'], prefix, problems);
       if (!Object.hasOwn(raw, 'value')) problems.push(`${prefix}: отсутствует поле "value"`);
       if (preset !== null && !NAME_PATTERN.test(preset)) {
         problems.push(`${prefix}: некорректное имя пресета "${preset}"`);
@@ -187,6 +203,44 @@ function parseOp(raw: unknown, index: number, problems: string[]): WriteOp | nul
         row: rowId as string,
         path: path as string | string[],
         value: raw['value'],
+      };
+    }
+    case 'setTopLevelRowConfigField': {
+      rejectUnknownKeys(raw, ['op', 'row', 'path', 'value'], prefix, problems);
+      const row = nonEmptyString(raw['row'], 'row', problems, prefix);
+      const path = parsePath(raw['path'], prefix, problems);
+      if (!Object.hasOwn(raw, 'value')) problems.push(`${prefix}: отсутствует поле "value"`);
+      if (problems.length > before) return null;
+      return { op: opName, row: row as string, path: path as string | string[], value: raw['value'] };
+    }
+    case 'removeConfigKey': {
+      rejectUnknownKeys(raw, ['op', 'scope', 'preset', 'row', 'path'], prefix, problems);
+      const scope = raw['scope'];
+      if (scope !== 'preset' && scope !== 'top-level') {
+        problems.push(`${prefix}: поле "scope" должно быть "preset" или "top-level"`);
+      }
+      const row = nonEmptyString(raw['row'], 'row', problems, prefix);
+      const path = parsePath(raw['path'], prefix, problems);
+      let preset: string | undefined;
+      if (scope === 'preset') {
+        const value = nonEmptyString(raw['preset'], 'preset', problems, prefix);
+        if (value !== null) {
+          if (!NAME_PATTERN.test(value)) {
+            problems.push(`${prefix}: некорректное имя пресета "${value}"`);
+          } else {
+            preset = value;
+          }
+        }
+      } else if (raw['preset'] !== undefined) {
+        problems.push(`${prefix}: поле "preset" допустимо только при scope=preset`);
+      }
+      if (problems.length > before) return null;
+      return {
+        op: opName,
+        scope: scope as 'preset' | 'top-level',
+        row: row as string,
+        path: path as string | string[],
+        ...(preset === undefined ? {} : { preset }),
       };
     }
     case 'removePresetPluginRow': {

@@ -46,6 +46,14 @@ export type WriteOp =
   | { op: 'addPresetPluginRow'; preset: string; row: Record<string, unknown>; position?: number }
   | { op: 'addTopLevelPluginRow'; row: Record<string, unknown>; position?: number }
   | { op: 'setPresetRowConfigField'; preset: string; row: string; path: string | string[]; value: unknown }
+  | { op: 'setTopLevelRowConfigField'; row: string; path: string | string[]; value: unknown }
+  | {
+      op: 'removeConfigKey';
+      scope: 'preset' | 'top-level';
+      preset?: string;
+      row: string;
+      path: string | string[];
+    }
   | { op: 'removePresetPluginRow'; preset: string; row: string }
   | {
       op: 'setSubagentAgentOption';
@@ -488,6 +496,82 @@ export function setPresetRowConfigField(
   return 'applied';
 }
 
+/** Set one field of a top-level row's `config` by dot path. */
+export function setTopLevelRowConfigField(
+  doc: Document,
+  rowId: string,
+  path: string | string[],
+  value: unknown,
+): OpStatus {
+  const segments = normalisePath(path);
+  const row = topLevelRowById(topLevelEntries(doc), rowId);
+  if (row === null) {
+    throw new OpError('ROW_NOT_FOUND', `на верхнем уровне патча нет строки "${rowId}"`);
+  }
+
+  const rowConfig = asMap(row.get('config'));
+  if (rowConfig === null) {
+    const created = asMap(doc.createNode({}));
+    if (created === null) throw new OpError('VALUE_CONVERSION', 'не удалось создать config');
+    row.set('config', created);
+    created.setIn(segments, valueToNode(doc, value));
+    return 'applied';
+  }
+
+  const current = rowConfig.getIn(segments);
+  if (sameValue(current, value)) return 'unchanged';
+  rowConfig.setIn(segments, valueToNode(doc, value));
+  return 'applied';
+}
+
+/** Locate the row a `removeConfigKey` patch targets; null when it is absent. */
+function rowForConfigKey(
+  doc: Document,
+  scope: 'preset' | 'top-level',
+  rowId: string,
+  presetId: string | undefined,
+): YAMLMap | null {
+  if (scope === 'top-level') return topLevelRowById(topLevelEntries(doc), rowId);
+  if (presetId === undefined) {
+    throw new OpError('PRESET_REQUIRED', 'для scope=preset нужен preset id');
+  }
+  const preset = requirePreset(doc, presetId);
+  const plugins = pluginsOf(doc, preset, presetId, false);
+  if (plugins === null) return null;
+  const found = rowById(plugins, rowId);
+  return found === null ? null : found.row;
+}
+
+/**
+ * Delete one key from a row's `config`.
+ *
+ * Deleting rather than writing an empty value matters: `policies.<preset>` with
+ * `deny: []` still declares a policy, while an absent key means "no policy", and
+ * the report distinguishes the two. An absent row, container or key is a no-op.
+ */
+export function removeConfigKey(
+  doc: Document,
+  scope: 'preset' | 'top-level',
+  rowId: string,
+  path: string | string[],
+  options: { preset?: string } = {},
+): OpStatus {
+  const segments = normalisePath(path);
+  const row = rowForConfigKey(doc, scope, rowId, options.preset);
+  if (row === null) return 'unchanged';
+
+  const rowConfig = asMap(row.get('config'));
+  if (rowConfig === null) return 'unchanged';
+
+  const leaf = segments[segments.length - 1];
+  const parent = segments.length === 1 ? rowConfig : rowConfig.getIn(segments.slice(0, -1));
+  const parentMap = asMap(parent);
+  if (parentMap === null) return 'unchanged';
+  if (!parentMap.has(leaf)) return 'unchanged';
+  parentMap.delete(leaf);
+  return 'applied';
+}
+
 /** Remove a plugin row by id. Removing an absent row is a no-op. */
 export function removePresetPluginRow(doc: Document, presetId: string, rowId: string): OpStatus {
   const preset = requirePreset(doc, presetId);
@@ -562,6 +646,12 @@ export function describeOp(op: WriteOp): string {
       return `top level / plugins += ${String(op.row['id'] ?? '?')}`;
     case 'setPresetRowConfigField':
       return `preset ${op.preset} / ${op.row}.config.${Array.isArray(op.path) ? op.path.join('.') : op.path}`;
+    case 'setTopLevelRowConfigField':
+      return `top level ${op.row} / config.${Array.isArray(op.path) ? op.path.join('.') : op.path}`;
+    case 'removeConfigKey':
+      return `${op.scope === 'preset' ? `preset ${op.preset ?? '?'} / ` : 'top level '}${op.row} / config.${
+        Array.isArray(op.path) ? op.path.join('.') : op.path
+      } (удалить ключ)`;
     case 'removePresetPluginRow':
       return `preset ${op.preset} / plugins -= ${op.row}`;
     case 'setSubagentAgentOption':
@@ -592,6 +682,12 @@ export function applyOpsToDocument(
           break;
         case 'setPresetRowConfigField':
           status = setPresetRowConfigField(doc, op.preset, op.row, op.path, op.value);
+          break;
+        case 'setTopLevelRowConfigField':
+          status = setTopLevelRowConfigField(doc, op.row, op.path, op.value);
+          break;
+        case 'removeConfigKey':
+          status = removeConfigKey(doc, op.scope, op.row, op.path, op.preset === undefined ? {} : { preset: op.preset });
           break;
         case 'removePresetPluginRow':
           status = removePresetPluginRow(doc, op.preset, op.row);

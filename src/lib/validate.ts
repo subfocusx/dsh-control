@@ -391,6 +391,13 @@ export function validatePatch(options: ValidateOptions): ValidationResult {
         );
       }
     }
+    if (freshSchemaErrors.length > 0 && dumpAfter.ok) {
+      errors.push(
+        'подсказка: если этих ошибок схемы нет у текущего патча, повторите запуск — движок иногда ' +
+          'сообщает «unrecognized Loader tree carrier» на неизменённом профиле (гонка загрузки бандлов). ' +
+          'Валидация при этом ничего не записала',
+      );
+    }
     if (!schemaAfter.ok) {
       errors.push(...schemaAfter.errors.map((error) => error.message));
       if (schemaAfter.stderr.trim().length > 0) errors.push(schemaAfter.stderr.trim());
