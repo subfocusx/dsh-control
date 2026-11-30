@@ -1,0 +1,353 @@
+{
+  "meta": {
+    "date": "2026-11-30",
+    "purpose": "Пострестартовая проверка пресетов на живом сервисе dsh.service после применения маски инструментов и скиллов (apply deploy).",
+    "repo": "/home/sfx/work/code/dsh-control-b",
+    "report": "docs/live-deploy-2026-11-30.md",
+    "base": "http://127.0.0.1:3080",
+    "workdir": "/tmp/postcheck/work",
+    "tokenFormula": "ceil(len(JSON.stringify(request/header.tools))/4) + 4, len = UTF-16 code units",
+    "measurementSource": "первый request/header в <DSH_HOME>/sessions/<slug>/<sessionId>/session.v4.jsonl.zstd, чтение через zstdcat",
+    "secrets": "launch token, cookie и содержимое ~/.dsh/.credentials.yaml в файле отсутствуют: поле tokenPrefix из исходного result.json удалено"
+  },
+  "deploy": {
+    "profile": "web",
+    "patch": "/home/sfx/.dsh/profiles/web/cordis.patch.yml",
+    "appliedAt": "2026-11-30T17:11:55+03:00",
+    "sha256Before": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+    "sha256AfterApply": "db37600d…",
+    "sha256MeasuredAtRestart": "86c2be83ad5e9a49f0af844b8a013f44c33886f636e465ffe0f114e3983eca46",
+    "sha256MeasuredAtReport": "86c2be83ad5e9a49f0af844b8a013f44c33886f636e465ffe0f114e3983eca46",
+    "shaNote": "после apply файл дрейфует: плагин openrouter-free переписывает state.openrouter-free.lastSyncAt; содержимое маски не меняется — сверять по диффу, а не по хешу",
+    "backup": "/home/sfx/.dsh/profiles/web/backups/cordis.patch.yml.bak-dshcontrol-20261130T140201230Z",
+    "backupSha256": "bf869a6f68f5ab27381ad4d01e549e23bda95fb3276a8671e2f6390d1cfce5b0",
+    "backupAt": "2026-11-30T17:02:01+03:00",
+    "stubFiles": {
+      "total": 86,
+      "researcher": 23,
+      "coder": 20,
+      "analyst": 22,
+      "tester": 21,
+      "chief": 0
+    },
+    "package": {
+      "name": "dsh-tool-visibility",
+      "dependency": "link:/home/sfx/work/code/dsh-control-b/plugin",
+      "bundleRow": true,
+      "packageJsonSha256After": "054ec46e8367881d2dcf807e64190056529dfb306a3c34cea5f11228350b8436"
+    }
+  },
+  "restart": {
+    "unit": "dsh.service",
+    "startedAt": "2026-11-30T17:34:18+03:00",
+    "activeAt": "2026-11-30T17:34:23+03:00",
+    "portAnsweredAt": "2026-11-30T17:34:54+03:00",
+    "bootSeconds": 31,
+    "mainPidBefore": 1350423,
+    "mainPid": 1536110,
+    "activeEnterTimestampBefore": "Mon 2026-11-30 01:11:44 MSK",
+    "activeEnterTimestamp": "Mon 2026-11-30 17:34:23 MSK",
+    "restartExitCode": 0,
+    "nRestarts": 0,
+    "autoRollback": false,
+    "watchdog": {
+      "checkedAt": "2026-11-30T17:37:47+03:00",
+      "verdict": "сервис уже перезапущен (Mon 2026-11-30 17:34:23 MSK, MainPID=1536110) — ничего не делаю",
+      "actions": "none"
+    }
+  },
+  "auth": {
+    "source": "boot log /home/sfx/dsh-web.log, 6648 bytes",
+    "offset": 0,
+    "fallback": false,
+    "exchangeStatus": 303,
+    "note": "launch token и cookie намеренно не сохранены"
+  },
+  "port": {
+    "ok": true,
+    "status": 401
+  },
+  "presets": [
+    {
+      "preset": "researcher",
+      "sessionId": "session-20d360d2-317f-4372-bfdf-c8603c27aadf",
+      "sessionFile": "/home/sfx/.dsh/sessions/--tmp-postcheck-work--/session-20d360d2-317f-4372-bfdf-c8603c27aadf/session.v4.jsonl.zstd",
+      "durationMs": 4387,
+      "measured": {
+        "tools": 74,
+        "mcpTools": 0,
+        "tokens": 14626,
+        "systemPromptChars": 11634,
+        "mcpSection": false,
+        "mcpServerSections": [],
+        "mcpServerList": [],
+        "skills": [
+          "quick-research",
+          "universal-analysis"
+        ],
+        "skillCount": 2,
+        "skillCatalogMessages": 1,
+        "turnEndKind": "completed",
+        "turnEndReason": {
+          "kind": "completed"
+        },
+        "turnEndError": null,
+        "errorEventTypes": [],
+        "eventCount": 24
+      },
+      "expected": {
+        "tools": 74,
+        "mcp": 0,
+        "tokens": 14626,
+        "skills": 2,
+        "mcpSection": false
+      },
+      "match": {
+        "tools": true,
+        "mcpTools": true,
+        "tokens": true,
+        "skillCount": true,
+        "mcpSection": true
+      },
+      "allMatch": true
+    },
+    {
+      "preset": "tester",
+      "sessionId": "session-2db46d4c-3a06-4ab9-98a7-4bdb1ab29977",
+      "sessionFile": "/home/sfx/.dsh/sessions/--tmp-postcheck-work--/session-2db46d4c-3a06-4ab9-98a7-4bdb1ab29977/session.v4.jsonl.zstd",
+      "durationMs": 6454,
+      "measured": {
+        "tools": 81,
+        "mcpTools": 0,
+        "tokens": 16085,
+        "systemPromptChars": 14027,
+        "mcpSection": false,
+        "mcpServerSections": [],
+        "mcpServerList": [],
+        "skills": [
+          "frontend-backend-link-check",
+          "responsive-visual-qa",
+          "systematic-debugging",
+          "universal-testing"
+        ],
+        "skillCount": 4,
+        "skillCatalogMessages": 1,
+        "turnEndKind": "completed",
+        "turnEndReason": {
+          "kind": "completed"
+        },
+        "turnEndError": null,
+        "errorEventTypes": [],
+        "eventCount": 24
+      },
+      "expected": {
+        "tools": 81,
+        "mcp": 0,
+        "tokens": 16085,
+        "skills": 4,
+        "mcpSection": false
+      },
+      "match": {
+        "tools": true,
+        "mcpTools": true,
+        "tokens": true,
+        "skillCount": true,
+        "mcpSection": true
+      },
+      "allMatch": true
+    },
+    {
+      "preset": "coder",
+      "sessionId": "session-eb3226f7-16c2-4056-99bf-9fe1cb68dca7",
+      "sessionFile": "/home/sfx/.dsh/sessions/--tmp-postcheck-work--/session-eb3226f7-16c2-4056-99bf-9fe1cb68dca7/session.v4.jsonl.zstd",
+      "durationMs": 8568,
+      "measured": {
+        "tools": 78,
+        "mcpTools": 0,
+        "tokens": 15845,
+        "systemPromptChars": 11906,
+        "mcpSection": false,
+        "mcpServerSections": [],
+        "mcpServerList": [],
+        "skills": [
+          "frontend-backend-link-check",
+          "frontend-design",
+          "plan-mod",
+          "stitch-mcp",
+          "systematic-debugging"
+        ],
+        "skillCount": 5,
+        "skillCatalogMessages": 1,
+        "turnEndKind": "completed",
+        "turnEndReason": {
+          "kind": "completed"
+        },
+        "turnEndError": null,
+        "errorEventTypes": [],
+        "eventCount": 24
+      },
+      "expected": {
+        "tools": 78,
+        "mcp": 0,
+        "tokens": 15845,
+        "skills": 5,
+        "mcpSection": false
+      },
+      "match": {
+        "tools": true,
+        "mcpTools": true,
+        "tokens": true,
+        "skillCount": true,
+        "mcpSection": true
+      },
+      "allMatch": true
+    },
+    {
+      "preset": "analyst",
+      "sessionId": "session-771b0710-1bbd-4ac6-b91d-aaebd92ce512",
+      "sessionFile": "/home/sfx/.dsh/sessions/--tmp-postcheck-work--/session-771b0710-1bbd-4ac6-b91d-aaebd92ce512/session.v4.jsonl.zstd",
+      "durationMs": 5739,
+      "measured": {
+        "tools": 78,
+        "mcpTools": 0,
+        "tokens": 15485,
+        "systemPromptChars": 13252,
+        "mcpSection": false,
+        "mcpServerSections": [],
+        "mcpServerList": [],
+        "skills": [
+          "google-ads-audit",
+          "marketing-agentic-search-optimizer",
+          "universal-analysis"
+        ],
+        "skillCount": 3,
+        "skillCatalogMessages": 1,
+        "turnEndKind": "completed",
+        "turnEndReason": {
+          "kind": "completed"
+        },
+        "turnEndError": null,
+        "errorEventTypes": [],
+        "eventCount": 24
+      },
+      "expected": {
+        "tools": 78,
+        "mcp": 0,
+        "tokens": 15485,
+        "skills": 3,
+        "mcpSection": false
+      },
+      "match": {
+        "tools": true,
+        "mcpTools": true,
+        "tokens": true,
+        "skillCount": true,
+        "mcpSection": true
+      },
+      "allMatch": true
+    },
+    {
+      "preset": "chief",
+      "sessionId": "session-d6fd06bf-b94e-480f-9750-aeab1a2b58af",
+      "sessionFile": "/home/sfx/.dsh/sessions/--tmp-postcheck-work--/session-d6fd06bf-b94e-480f-9750-aeab1a2b58af/session.v4.jsonl.zstd",
+      "durationMs": 3656,
+      "measured": {
+        "tools": 229,
+        "mcpTools": 141,
+        "tokens": 41418,
+        "systemPromptChars": 12575,
+        "mcpSection": true,
+        "mcpServerSections": [],
+        "mcpServerList": [
+          "bitwarden",
+          "google-ads",
+          "google-analytics",
+          "google-drive",
+          "google-tag-manager"
+        ],
+        "skills": [
+          "dispatching-parallel-agents",
+          "office",
+          "office-docx",
+          "office-pptx",
+          "office-xlsx",
+          "plan-mod",
+          "quick-research"
+        ],
+        "skillCount": 7,
+        "skillCatalogMessages": 1,
+        "turnEndKind": "completed",
+        "turnEndReason": {
+          "kind": "completed"
+        },
+        "turnEndError": null,
+        "errorEventTypes": [],
+        "eventCount": 23
+      },
+      "expected": {
+        "tools": 229,
+        "mcp": 141,
+        "tokens": 41418,
+        "skills": 7,
+        "mcpSection": true
+      },
+      "match": {
+        "tools": true,
+        "mcpTools": true,
+        "tokens": true,
+        "skillCount": true,
+        "mcpSection": true
+      },
+      "allMatch": true
+    }
+  ],
+  "skillsList": {
+    "endpoint": "skills/list (POST /api/skills/list, args {request:{sessionId}})",
+    "researcher": {
+      "sessionId": "session-20d360d2-317f-4372-bfdf-c8603c27aadf",
+      "count": 2,
+      "names": [
+        "quick-research",
+        "universal-analysis"
+      ]
+    },
+    "chief": {
+      "sessionId": "session-d6fd06bf-b94e-480f-9750-aeab1a2b58af",
+      "count": 7,
+      "names": [
+        "dispatching-parallel-agents",
+        "office",
+        "office-docx",
+        "office-pptx",
+        "office-xlsx",
+        "plan-mod",
+        "quick-research"
+      ]
+    },
+    "matchesModelCatalog": true
+  },
+  "incident": {
+    "failedRunAt": "2026-11-30T17:34:54+03:00",
+    "error": "launch token not found in /home/sfx/dsh-web.log after byte 5264",
+    "cause": "гонка: порт отдаёт 401 раньше, чем dsh web печатает баннер; проверка прочитала лог на 5354 байтах, баннер появился на байте 5355",
+    "fix": "ожидание баннера до 120 с в области после offset + фолбэк на последний баннер всего файла (в отчёте помечается как ФОЛБЭК)"
+  },
+  "mnemonIdleReview": {
+    "message": "[dsh-mnemon] idle review failed: Unknown agent preset: chief",
+    "occurrences": 5,
+    "location": "все 5 — в сегменте загрузки с прежним launch-баннером, т.е. до старта сервиса 01:11:44 и до патча 14:02 (значение токена в файл не переносится)",
+    "verdict": "не следствие нашего патча",
+    "evidence": [
+      "diff бэкап↔патч: только lastSyncAt, 4 строки customSkillDirs skill-masks и блок name: dsh-tool-visibility / policies deny $mcp — строк про пресеты, default/selectedDefault нет",
+      "default: chief и selectedDefault: chief присутствуют в бэкапе до патча (строки 608/609)",
+      "запуск 01:11:44, живший с патчем с 14:02 до 17:34, не записал ни одной такой строки",
+      "пресет chief резолвится: сессия создана, 229 tools / 141 mcp__*, skills/list = 7"
+    ],
+    "hypothesis": "всплеск в момент старта: idle review резолвит пресет по умолчанию (chief) до того, как preset-chief зарегистрировался в реестре этого контекста; либо реестр в контексте review-агента не содержит chief",
+    "neededToConfirm": "воспроизвести idle review сразу после старта и снять error.details.available (список доступных id) — тогда видно, пустой реестр или срез"
+  },
+  "failures": [],
+  "startedAt": "2026-11-30T14:41:05.917Z",
+  "finishedAt": "2026-11-30T14:41:34.806Z",
+  "ok": true
+}
