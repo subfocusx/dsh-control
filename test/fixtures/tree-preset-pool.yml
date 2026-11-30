@@ -1,0 +1,66 @@
+# Small composed tree: a worker preset with a skill pool, and a chief that
+# spawns it with its own model. Used by presets.test.ts.
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: test-provider
+    model: test-model
+    reasoningEffort: medium
+- id: agent-preset-registry
+  name: '@deepseek-ai/dsh-agent-preset-registry'
+  config:
+    default: chief
+    selectedDefault: chief
+- id: preset-worker
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: worker
+    name: Worker
+    description: Collects facts.
+    order: 10
+    plugins:
+      - id: skill-filesystem
+        name: '@deepseek-ai/dsh-skill-filesystem'
+        config:
+          includeDefaultRoots: false
+          customSkillDirs:
+            - /pools/worker
+      - id: tool-skill
+        name: '@deepseek-ai/dsh-tool-skill'
+      - id: tool-fs
+        name: '@deepseek-ai/dsh-tool-fs'
+        config:
+          read: true
+          write: false
+          edit: false
+      - id: tool-web
+        name: '@deepseek-ai/dsh-tool-web'
+        config:
+          fetch: true
+- id: preset-chief
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: chief
+    name: Chief
+    order: 0
+    plugins:
+      - id: tool-fs
+        name: '@deepseek-ai/dsh-tool-fs'
+        config:
+          read: true
+      - id: delegation
+        name: cordis:group
+        group: true
+        config:
+          - id: tool-worker
+            name: '@deepseek-ai/dsh-tool-subagent'
+            config:
+              provider: spawn
+              toolName: worker
+              agentPreset: worker
+              allowedAgentPresets:
+                - worker
+              agentOptions:
+                provider: test-provider
+                model: test-flash
+                reasoningEffort: low

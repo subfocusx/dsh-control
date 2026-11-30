@@ -1,0 +1,33 @@
+# == @deepseek-ai/dsh-base
+- id: agent-default-model
+  name: '@deepseek-ai/dsh-agent-default-model'
+  config:
+    provider: mock-provider
+    model: mock-model
+    reasoningEffort: high
+- id: timer
+  name: '@deepseek-ai/cordis-plugin-timer'
+- id: skill-office
+  name: '@deepseek-ai/dsh-skill-office'
+# == mock/profiles/web/cordis.patch.yml
+- id: preset-mock
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: mock
+    name: Mock
+    order: 1
+    plugins:
+      - id: skill-filesystem
+        name: '@deepseek-ai/dsh-skill-filesystem'
+        config:
+          customSkillDirs:
+            - !!js process.getBuiltinModule('node:path').join(baseUrl, 'skills')
+      - id: tool-fs
+        name: '@deepseek-ai/dsh-tool-fs'
+        config:
+          read: true
+          write: false
+          edit: false
+      - id: tool-bash
+        name: '@deepseek-ai/dsh-tool-bash'
+        disabled: !!js process.platform === 'win32'

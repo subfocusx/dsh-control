@@ -1,0 +1,25 @@
+# A preset that owns an MCP client and a `restrict` expression.
+- id: preset-tester
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: tester
+    order: 13
+    plugins:
+      - id: mcp-google
+        name: '@deepseek-ai/dsh-mcp-client'
+        config:
+          expandTemplates: true
+          servers:
+            google:
+              transport: stdio
+              command: node
+      - id: tools
+        name: cordis:group
+        group: true
+        isolate:
+          tools: true
+        config:
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              restrict: !!js ctx.get('agentPreset') === 'tester'

@@ -1,0 +1,18 @@
+# A preset whose capability set is one isolated group.
+- id: preset-solo
+  name: '@deepseek-ai/dsh-agent-preset'
+  config:
+    id: solo
+    order: 5
+    plugins:
+      - id: compaction
+        name: cordis:group
+        group: true
+        isolate:
+          compaction: true
+          toolResultPruner: true
+        config:
+          - id: compaction-basic
+            name: '@deepseek-ai/dsh-compaction-basic'
+          - id: tool-result-pruner
+            name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
