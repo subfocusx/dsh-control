@@ -21,6 +21,8 @@
   var API_CHANNEL = '/api';
   var OVERVIEW_ENDPOINT = 'dshControl/overview';
   var OVERVIEW_TIMEOUT_MS = 10000;
+  /** Container width (px) below which the table becomes cards. */
+  var CARD_BREAKPOINT_PX = 520;
   /** Settings section id; the Host sorts sections by `order`. */
   var SECTION_ID = 'capabilities';
   /** Right after "Agent presets" (order 20). */
@@ -128,6 +130,89 @@
     return 'unverified';
   }
 
+/**
+ * Card-layout rules for one scope: empty inside the container query, and
+ * prefixed with the measured `data-layout` attribute when the browser has no
+ * container queries. The two copies therefore never disagree about the shape.
+ * @param prefix - selector prefix, '' for the container query body.
+ * @returns rule strings, each complete with its braces.
+ */
+function cardRules(prefix) {
+  var p = prefix || '';
+  var label = p + '.dcp-label';
+  return [
+    p + '.dcp-table, ' + p + '.dcp-table tbody { display: block; width: 100%; }',
+    p + '.dcp-table thead { display: none; }',
+    p + '.dcp-table tbody tr { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--dsw-alias-border-tertiary, rgba(140,140,140,.28)); border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; }',
+    p + '.dcp-table tbody tr:last-child { margin-bottom: 0; }',
+    p + '.dcp-table tbody td { display: grid; grid-template-columns: minmax(72px, 36%) 1fr; gap: 10px; align-items: start; border: 0; padding: 0; }',
+    p + '.dcp-table tbody td.dcp-cardHead { display: flex; flex-direction: column; gap: 1px; padding-bottom: 2px; border-bottom: 0; }',
+    label + ' { display: block; }',
+    p + '.dcp-table tbody td.dcp-cardHead .dcp-label { display: none; }',
+    p + '.dcp-table tbody td.dcp-cardHead .dcp-fact { font-size: 14px; }'
+  ];
+}
+
+/**
+ * The injected stylesheet: a container-scoped card layout plus the table layout.
+ * @returns CSS text for one `<style>` element.
+ */
+function buildCss() {
+  return [
+  '.dcp{display:flex;flex-direction:column;gap:10px;font-size:13px;line-height:1.4;max-width:100%;}',
+  '.dcp-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;}',
+  '.dcp-title{font-size:16px;font-weight:600;margin:0;}',
+  '.dcp-sub{color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));margin:0;}',
+  '.dcp-badge{border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:999px;padding:1px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;}',
+  /* The measured container: layouts key off its inline size, never off the window. */
+  '.dcp-body{container-type:inline-size;width:100%;min-width:0;}',
+  '.dcp-tableWrap{width:100%;min-width:0;}',
+  '.dcp-table{width:100%;border-collapse:collapse;table-layout:fixed;}',
+  '.dcp-table th,.dcp-table td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--dsw-alias-border-tertiary,rgba(140,140,140,.25));overflow-wrap:anywhere;}',
+  '.dcp-table th{font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));padding-bottom:4px;}',
+  '.dcp-table th.dcp-num,.dcp-table td.dcp-num{font-variant-numeric:tabular-nums;}',
+  '.dcp-table td.dcp-num .dcp-fact{white-space:nowrap;}',
+  '.dcp-table tbody tr:last-child td{border-bottom:0;}',
+  '.dcp-cell{min-width:0;}',
+  '.dcp-value{display:flex;flex-direction:column;gap:1px;min-width:0;}',
+  '.dcp-fact{font-weight:600;}',
+  '.dcp-note{font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+  '.dcp-label{display:none;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
+  '.dcp-presetId{font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+  '.dcp-missing{font-weight:600;}',
+  '.dcp-details{margin:0;}',
+  '.dcp-details>summary{cursor:pointer;font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+  '.dcp-error{border:1px solid var(--dsw-alias-border-danger,rgba(200,60,60,.6));border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;}',
+  '.dcp-errorTitle{font-weight:600;}',
+  '.dcp-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;white-space:pre-wrap;word-break:break-word;}',
+  '.dcp-btn{align-self:flex-start;border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));background:transparent;border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit;}',
+  '.dcp-empty{color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
+  '@container (max-width:520px){',
+  cardRules('').join(''),
+  '}',
+    cardRules('[data-layout="cards"] ').join('')
+  ].join('');
+}
+
+/** The one stylesheet this plugin injects. */
+var CSS = buildCss();
+
+var CSS_TAG_ID = 'dsh-control-panel/capabilities';
+function injectStyle() {
+  try {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+    if (document.querySelector('style[data-plugin-css=' + JSON.stringify(CSS_TAG_ID) + ']')) return;
+    var style = document.createElement('style');
+    style.dataset.plugin = 'dsh-control-panel';
+    style.dataset.pluginCss = CSS_TAG_ID;
+    style.textContent = CSS;
+    (document.head || document.documentElement).appendChild(style);
+  } catch (error) {
+    /* A missing DOM must never break the section. */
+  }
+}
+
+
   /**
    * Build the section component against one React instance.
    * @param React - the shell's React (createElement/useState/useEffect only).
@@ -225,52 +310,6 @@
       });
     }
 
-    var CSS = [
-      '.dcp{display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.45;max-width:100%;}',
-      '.dcp-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;}',
-      '.dcp-title{font-size:16px;font-weight:600;margin:0;}',
-      '.dcp-sub{color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));margin:0;}',
-      '.dcp-badge{border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:999px;padding:1px 8px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;}',
-      '.dcp-tableWrap{width:100%;overflow-x:auto;}',
-      '.dcp-table{width:100%;border-collapse:collapse;}',
-      '.dcp-table th,.dcp-table td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--dsw-alias-border-tertiary,rgba(140,140,140,.25));}',
-      '.dcp-table th{font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
-      '.dcp-cell{display:flex;flex-direction:column;gap:3px;}',
-      '.dcp-fact{font-weight:600;}',
-      '.dcp-note{font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
-      '.dcp-missing{font-weight:600;}',
-      '.dcp-details{margin:0;}',
-      '.dcp-details>summary{cursor:pointer;font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
-      '.dcp-error{border:1px solid var(--dsw-alias-border-danger,rgba(200,60,60,.6));border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;}',
-      '.dcp-errorTitle{font-weight:600;}',
-      '.dcp-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;white-space:pre-wrap;word-break:break-word;}',
-      '.dcp-btn{align-self:flex-start;border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));background:transparent;border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit;}',
-      '.dcp-empty{color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
-      '@media (max-width:560px){',
-      '.dcp-tableWrap{overflow:visible;}',
-      '.dcp-table,.dcp-table tbody,.dcp-table tr,.dcp-table td{display:block;width:100%;}',
-      '.dcp-table thead{display:none;}',
-      '.dcp-table tr{border:1px solid var(--dsw-alias-border-tertiary,rgba(140,140,140,.25));border-radius:8px;padding:6px 2px;margin-bottom:10px;}',
-      '.dcp-table td{border-bottom:none;padding:4px 10px;display:grid;grid-template-columns:minmax(84px,38%) 1fr;gap:4px 10px;align-items:start;}',
-      '.dcp-table td:before{content:attr(data-label);font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
-      '}'
-    ].join('');
-
-    var CSS_TAG_ID = 'dsh-control-panel/capabilities';
-    function injectStyle() {
-      try {
-        if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
-        if (document.querySelector('style[data-plugin-css=' + JSON.stringify(CSS_TAG_ID) + ']')) return;
-        var style = document.createElement('style');
-        style.dataset.plugin = 'dsh-control-panel';
-        style.dataset.pluginCss = CSS_TAG_ID;
-        style.textContent = CSS;
-        (document.head || document.documentElement).appendChild(style);
-      } catch (error) {
-        /* A missing DOM must never break the section. */
-      }
-    }
-
     function fact(measuredValue, t, generatedAt) {
       if (measuredValue === null || measuredValue === undefined) {
         return [
@@ -280,35 +319,57 @@
       }
       return [
         h('span', { className: 'dcp-fact' }, String(measuredValue)),
-        h('span', { className: 'dcp-note', title: String(generatedAt || '') },
-          t('measured') + (generatedAt ? ' · ' + formatDate(generatedAt) : ''))
+        h('span', { className: 'dcp-note', title: generatedAt ? formatDate(generatedAt) : '' },
+          generatedAt ? fill(t('measuredOn'), { date: formatDate(generatedAt) }) : t('measured'))
       ];
     }
 
-    function toolsCell(preset, t) {
-      var measured = preset.measured;
-      var nodes = fact(measured === null ? null : measured.tools, t, measured && measured.generatedAt);
-      nodes.push(h('span', { className: 'dcp-note' },
-        t('declared') + ': ' + fill(t('declaredToolRows'), { n: preset.declared.toolRows })));
-      if (measured !== null && measured.tokens !== null && measured.tokens !== undefined) {
-        nodes.push(h('span', { className: 'dcp-note' }, fill(t('tokens'), { n: measured.tokens })));
-      }
-      return h('td', { className: 'dcp-cell', 'data-label': t('colTools') }, nodes);
+    /**
+     * One table cell: a label that only the card layout shows, beside the value
+     * stack. Both layouts therefore render one tree, and switching layouts is a
+     * display decision — the labels always exist in the markup.
+     * @param labelText - column label, also mirrored into `data-label`.
+     * @param nodes - value lines.
+     * @param extraClass - optional extra class, e.g. `dcp-num` for numeric columns.
+     * @returns a `<td>` element.
+     */
+    function cell(labelText, nodes, extraClass) {
+      return h('td', { className: extraClass ? 'dcp-cell ' + extraClass : 'dcp-cell', 'data-label': labelText }, [
+        h('span', { className: 'dcp-label' }, labelText),
+        h('span', { className: 'dcp-value' }, nodes)
+      ]);
     }
 
-    function skillsCell(preset, t) {
+    /** Tools cell lines: measured count, its date, then one compact declared line. */
+    function toolsValue(preset, t) {
       var measured = preset.measured;
-      var nodes = fact(measured === null ? null : measured.skills, t, measured && measured.generatedAt);
+      var nodes = fact(measured === null ? null : measured.tools, t, measured && measured.generatedAt);
+      var declared = t('declared') + ': ' + fill(t('declaredToolRows'), { n: preset.declared.toolRows });
+      var secondary = [declared];
+      if (measured !== null && measured.tokens !== null && measured.tokens !== undefined) {
+        secondary.push(fill(t('tokens'), { n: measured.tokens }));
+      }
+      var line = secondary.join(' · ');
+      nodes.push(h('span', { className: 'dcp-note', title: line }, line));
+      return nodes;
+    }
+
+    /** Skills cell lines: measured count, its date, then the declared split. */
+    function skillsValue(preset, t) {
+      var measured = preset.measured;
       var skills = preset.declared.skills;
-      nodes.push(h('span', { className: 'dcp-note' }, t('declared') + ': ' + fill(t('declaredSkills'), {
+      var nodes = fact(measured === null ? null : measured.skills, t, measured && measured.generatedAt);
+      var line = t('declared') + ': ' + fill(t('declaredSkills'), {
         assigned: skills.assigned,
         pool: skills.pool,
         host: skills.hostProvided
-      })));
-      return h('td', { className: 'dcp-cell', 'data-label': t('colSkills') }, nodes);
+      });
+      nodes.push(h('span', { className: 'dcp-note', title: line }, line));
+      return nodes;
     }
 
-    function mcpCell(preset, t, servers) {
+    /** MCP cell lines: the state word, then the two collapsed details. */
+    function mcpValue(preset, t, servers) {
       var key = mcpStateKey(preset);
       var nodes = [
         h('span', { className: 'dcp-fact', title: t(key) }, t(key))
@@ -316,37 +377,53 @@
       var raw = preset.declared.mcpPolicy.raw || [];
       if (raw.length > 0) {
         nodes.push(h('details', { className: 'dcp-details' }, [
-          h('summary', null, fill(t('policyRaw'), { raw: raw.join(', ') })),
+          h('summary', { title: raw.join(', ') }, fill(t('policyRaw'), { raw: raw.join(', ') })),
           h('span', { className: 'dcp-code' }, raw.join('\n'))
         ]));
       }
       if (servers && servers.disabled && servers.disabled.length > 0) {
         nodes.push(h('details', { className: 'dcp-details' }, [
-          h('summary', null, fill(t('serversOff'), { names: servers.disabled.join(', ') })),
+          h('summary', { title: servers.disabled.join(', ') }, fill(t('serversOff'), { names: servers.disabled.join(', ') })),
           h('span', { className: 'dcp-code' }, servers.disabled.join('\n'))
         ]));
       }
-      return h('td', { className: 'dcp-cell', 'data-label': t('colMcp') }, nodes);
+      return nodes;
+    }
+
+    /** The preset cell: a card heading in the card layout, the first column otherwise. */
+    function presetCell(preset, t) {
+      var title = preset.name || preset.id;
+      var nodes = [h('span', { className: 'dcp-fact' }, title)];
+      if (preset.name && preset.name !== preset.id) {
+        nodes.push(h('span', { className: 'dcp-presetId', title: preset.id }, preset.id));
+      }
+      return h('td', { className: 'dcp-cell dcp-cardHead', 'data-label': t('colPreset') }, [
+        h('span', { className: 'dcp-label' }, t('colPreset')),
+        h('span', { className: 'dcp-value' }, nodes)
+      ]);
     }
 
     function table(model, t, servers) {
       return h('div', { className: 'dcp-tableWrap' }, [
         h('table', { className: 'dcp-table' }, [
+          h('colgroup', null, [
+            h('col', { style: { width: '26%' } }),
+            h('col', { style: { width: '30%' } }),
+            h('col', { style: { width: '20%' } }),
+            h('col', { style: { width: '24%' } })
+          ]),
           h('thead', null, h('tr', null, [
             h('th', { scope: 'col' }, t('colPreset')),
-            h('th', { scope: 'col' }, t('colTools')),
-            h('th', { scope: 'col' }, t('colSkills')),
+            h('th', { scope: 'col', className: 'dcp-num' }, t('colTools')),
+            h('th', { scope: 'col', className: 'dcp-num' }, t('colSkills')),
             h('th', { scope: 'col' }, t('colMcp'))
           ])),
           h('tbody', null, model.presets.map(function (preset, index) {
             return h('tr', { key: preset.id || String(index), 'data-preset': preset.id }, [
-              h('td', { className: 'dcp-cell', 'data-label': t('colPreset') }, [
-                h('span', { className: 'dcp-fact' }, preset.id),
-                preset.name ? h('span', { className: 'dcp-note' }, preset.name) : null
-              ]),
-              toolsCell(preset, t),
-              skillsCell(preset, t),
-              mcpCell(preset, t, servers)
+              presetCell(preset, t),
+              cell(t('colTools'), toolsValue(preset, t), 'dcp-num'),
+              cell(t('colSkills'), skillsValue(preset, t), 'dcp-num'),
+              cell(t('colMcp'), mcpValue(preset, t, servers))
             ]);
           }))
         ])
@@ -376,28 +453,31 @@
      * @param onRetry - retry callback for the error block.
      * @returns child nodes below the header.
      */
-    function content(state, t, onRetry) {
-      var nodes = [
+    function content(state, t, onRetry, layout, attach) {
+      var mode = layout === 'cards' ? 'cards' : 'table';
+      var head = [
         h('div', { className: 'dcp-head' }, [
           h('h2', { className: 'dcp-title' }, t('title')),
           h('span', { className: 'dcp-badge' }, t('readOnly'))
         ]),
         h('p', { className: 'dcp-sub' }, t('subtitle'))
       ];
+      var body = [];
       if (state.phase === 'loading') {
-        nodes.push(h('p', { className: 'dcp-sub' }, t('loading')));
-        return nodes;
+        body.push(h('p', { className: 'dcp-sub' }, t('loading')));
+      } else if (state.phase === 'error') {
+        body.push(errorBlock(state.error || {}, t, onRetry || function () {}));
+      } else if (!state.model || !Array.isArray(state.model.presets) || state.model.presets.length === 0) {
+        body.push(h('p', { className: 'dcp-empty' }, t('empty')));
+      } else {
+        body.push(table(state.model, t, state.model.servers || null));
       }
-      if (state.phase === 'error') {
-        nodes.push(errorBlock(state.error || {}, t, onRetry || function () {}));
-        return nodes;
-      }
-      if (!state.model || !Array.isArray(state.model.presets) || state.model.presets.length === 0) {
-        nodes.push(h('p', { className: 'dcp-empty' }, t('empty')));
-        return nodes;
-      }
-      nodes.push(table(state.model, t, state.model.servers || null));
-      return nodes;
+      head.push(h('div', {
+        className: 'dcp-body',
+        'data-layout': mode,
+        ref: attach || null
+      }, body));
+      return head;
     }
 
     /**
@@ -414,6 +494,45 @@
       var setState = stateHook[1];
       var bumpHook = React.useState(0);
       var bump = bumpHook[1];
+      // Layout is measured on the section's own box, never on the window: the
+      // Settings modal is narrow even on a wide desktop.
+      var layoutHook = React.useState(props.layout === 'cards' || props.layout === 'table' ? props.layout : 'table');
+      var layout = layoutHook[0];
+      var setLayout = layoutHook[1];
+      var storeHook = React.useState(function () { return { node: null, observer: null }; });
+      var store = storeHook[0];
+
+      React.useEffect(function () {
+        if (props.layout === 'cards' || props.layout === 'table') return undefined;
+        var node = store.node;
+        if (!node) return undefined;
+        function measure(width) {
+          if (typeof width !== 'number' || width <= 0) return;
+          var next = width <= CARD_BREAKPOINT_PX ? 'cards' : 'table';
+          setLayout(function (current) { return current === next ? current : next; });
+        }
+        if (typeof node.getBoundingClientRect === 'function') measure(node.getBoundingClientRect().width);
+        if (typeof ResizeObserver === 'function') {
+          var observer = new ResizeObserver(function (entries) {
+            var entry = entries && entries[0];
+            if (entry && entry.contentRect) measure(entry.contentRect.width);
+          });
+          observer.observe(node);
+          store.observer = observer;
+          return function () {
+            observer.disconnect();
+            store.observer = null;
+          };
+        }
+        function onResize() {
+          if (typeof node.getBoundingClientRect === 'function') measure(node.getBoundingClientRect().width);
+        }
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+          window.addEventListener('resize', onResize);
+          return function () { window.removeEventListener('resize', onResize); };
+        }
+        return undefined;
+      }, []);
 
       React.useEffect(function () {
         var alive = true;
@@ -448,10 +567,18 @@
         content(state, t, function () {
           setState({ phase: 'loading', model: null, error: null });
           bump(function (value) { return value + 1; });
+        }, layout, function (node) {
+          store.node = node;
+          if (!node || typeof node.getBoundingClientRect !== 'function') return;
+          var width = node.getBoundingClientRect().width;
+          if (width > 0) {
+            var next = width <= CARD_BREAKPOINT_PX ? 'cards' : 'table';
+            setLayout(function (current) { return current === next ? current : next; });
+          }
         }));
     }
 
-    return { CapabilitiesSection: CapabilitiesSection, content: content };
+    return { CapabilitiesSection: CapabilitiesSection, content: content, css: CSS };
   }
 
   // ────────────────────────── Node-side surface ──────────────────────────
@@ -459,6 +586,8 @@
   // createElement and serialises the tree.
   var nodeApi = {
     NS: NS,
+    /** The injected stylesheet; the layout tests read the same rules the page gets. */
+    css: CSS,
     textsFor: textsFor,
     formatDate: formatDate,
     mcpStateKey: mcpStateKey,
@@ -483,9 +612,10 @@
     var props = node.props || {};
     var type = typeof node.type === 'string' ? node.type : (node.type && node.type.name) || 'component';
     var attrs = [];
-    if (props.className) attrs.push('.' + String(props.className).split(' ')[0]);
+    if (props.className) attrs.push('.' + String(props.className).trim().split(/\s+/).join('.'));
     if (props['data-label']) attrs.push('[data-label=' + props['data-label'] + ']');
     if (props['data-preset']) attrs.push('[data-preset=' + props['data-preset'] + ']');
+    if (props['data-layout']) attrs.push('[data-layout=' + props['data-layout'] + ']');
     if (props.role) attrs.push('[role=' + props.role + ']');
     var line = pad + '<' + type + attrs.join('') + '>\n';
     var kids = props.children;
