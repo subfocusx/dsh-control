@@ -69,6 +69,8 @@
     planValueLabel: 'value',
     planValueDir: 'directory with skills',
     planBuild: 'Build the plan',
+    planIdleTitle: 'Plan of changes',
+    planIdleHint: 'pick a preset and an action — the plan shows the diff and writes nothing',
     planMcpHide: 'Plan: close access',
     planMcpShow: 'Plan: open access',
     planCatalog: 'Plan: catalogue',
@@ -140,6 +142,8 @@
     planValueLabel: 'значение',
     planValueDir: 'каталог со скиллами',
     planBuild: 'Построить план',
+    planIdleTitle: 'План изменений',
+    planIdleHint: 'выбери пресет и действие — план покажет дифф, ничего не записывая',
     planMcpHide: 'План: закрыть доступ',
     planMcpShow: 'План: открыть доступ',
     planCatalog: 'План: каталог',
@@ -831,7 +835,30 @@ function injectStyle() {
      * @returns the plan block, or `null` before the first plan.
      */
     function planPanel(planState, t, handlers) {
-      if (!planState || planState.phase === 'idle' || planState.phase === undefined) return null;
+      var idle = !planState || planState.phase === 'idle' || planState.phase === undefined;
+      if (idle) {
+        // The entry into planning must exist before any click: a collapsed block
+        // with the controls and one line of instruction.
+        var idlePresets = handlers.presets || [];
+        var firstRow = idlePresets.length > 0 ? idlePresets[0] : null;
+        var idleDraft = (planState && planState.draft) || {
+          preset: firstRow ? String(firstRow.id) : '',
+          action: firstRow ? mcpPlanAction(firstRow) : 'mcp-hidden',
+          value: ''
+        };
+        return h('div', {
+          className: 'dcp-plan dcp-planIdle',
+          'data-plan': 'idle',
+          ref: handlers.attachPlan || null
+        }, [
+          h('div', { className: 'dcp-planHead' }, [
+            h('h3', { className: 'dcp-planTitle' }, t('planIdleTitle')),
+            h('span', { className: 'dcp-badge' }, t('planReadOnly'))
+          ]),
+          planControls(idleDraft, idlePresets, t, handlers),
+          h('p', { className: 'dcp-planHint' }, t('planIdleHint'))
+        ]);
+      }
       var request = planState.request || {};
       var draft = planState.draft || { preset: request.preset || '', action: request.action || '', value: request.value || '' };
       var ctl = planControls(draft, handlers.presets, t, handlers);
@@ -842,7 +869,7 @@ function injectStyle() {
       });
 
       if (planState.phase === 'loading') {
-        return h('div', { className: 'dcp-plan', 'data-plan': 'loading' }, [
+        return h('div', { className: 'dcp-plan', 'data-plan': 'loading', ref: handlers.attachPlan || null }, [
           h('div', { className: 'dcp-planHead' }, h('h3', { className: 'dcp-planTitle' }, title)),
           ctl,
           h('p', { className: 'dcp-sub' }, t('planLoading'))
@@ -850,7 +877,7 @@ function injectStyle() {
       }
 
       if (planState.phase === 'error') {
-        return h('div', { className: 'dcp-plan', 'data-plan': 'error' }, [
+        return h('div', { className: 'dcp-plan', 'data-plan': 'error', ref: handlers.attachPlan || null }, [
           h('div', { className: 'dcp-planHead' }, h('h3', { className: 'dcp-planTitle' }, title)),
           ctl,
           errorBlock(planState.error || {}, t, handlers.onRetry || function () {})
@@ -957,8 +984,42 @@ function injectStyle() {
       return h('div', {
         className: 'dcp-plan',
         'data-plan': idempotent ? 'empty' : 'ready',
-        'data-preset': target.preset || request.preset || ''
+        'data-preset': target.preset || request.preset || '',
+        ref: handlers.attachPlan || null
       }, [head, ctl].concat(body).concat([foot]));
+    }
+
+    /**
+     * Handlers the markup may ask for, with nothing lost in between.
+     *
+     * The section used to hand each renderer a freshly enumerated object
+     * (`onPlan`, `onDraft`, `draftOf`), so a renderer that asked for a key the
+     * list did not mention got `undefined` and threw inside a click — a `План…`
+     * that did nothing visible, with the `TypeError` only in the console. The
+     * object now passes through as it is: every key the caller provides is
+     * visible, and a key nobody wired is a no-op that says so once instead of an
+     * exception in a click handler.
+     * @param handlers - the caller's handlers, possibly partial.
+     * @returns the same handlers, with a warning no-op for unwired callbacks.
+     */
+    function handlerPassthrough(handlers) {
+      var source = handlers || {};
+      var warned = {};
+      return new Proxy(source, {
+        get: function (target, key) {
+          if (key in target) return target[key];
+          if (typeof key === 'string' && /^on[A-Z]/u.test(key)) {
+            if (!warned[key]) {
+              warned[key] = true;
+              if (typeof console !== 'undefined' && console && typeof console.warn === 'function') {
+                console.warn('[dsh-control] обработчик ' + key + ' не подключён');
+              }
+            }
+            return function () {};
+          }
+          return target[key];
+        }
+      });
     }
 
     /**
@@ -973,24 +1034,22 @@ function injectStyle() {
      */
     function content(state, t, onRetry, layout, attach, actions) {
       var mode = layout === 'cards' ? 'cards' : 'table';
-      var handlers = actions || {};
-      var safeActions = {
-        onPlan: handlers.onPlan || function () {},
-        onDraft: handlers.onDraft || function () {},
-        draftOf: handlers.draftOf || function () { return ''; }
-      };
-      var planHandlers = {
-        onCopy: handlers.onCopy || function () {},
-        onToggleDiff: handlers.onToggleDiff || function () {},
+      var handlers = handlerPassthrough(actions);
+      // Only the values the block derives from the screen state are added here;
+      // every callback travels through untouched.
+      var planHandlers = handlerPassthrough({
         onRetry: onRetry,
-        onSelectPreset: handlers.onSelectPreset || function () {},
-        onSelectAction: handlers.onSelectAction || function () {},
-        onValue: handlers.onValue || function () {},
-        onBuild: handlers.onBuild || function () {},
+        onCopy: handlers.onCopy,
+        onToggleDiff: handlers.onToggleDiff,
+        onSelectPreset: handlers.onSelectPreset,
+        onSelectAction: handlers.onSelectAction,
+        onValue: handlers.onValue,
+        onBuild: handlers.onBuild,
+        attachPlan: handlers.attachPlan,
         presets: state && state.model && Array.isArray(state.model.presets) ? state.model.presets : [],
         expanded: handlers.expanded === true,
         copied: handlers.copied === true
-      };
+      });
       var head = [
         h('div', { className: 'dcp-head' }, [
           h('h2', { className: 'dcp-title' }, t('title')),
@@ -1006,7 +1065,7 @@ function injectStyle() {
       } else if (!state.model || !Array.isArray(state.model.presets) || state.model.presets.length === 0) {
         body.push(h('p', { className: 'dcp-empty' }, t('empty')));
       } else {
-        body.push(table(state.model, t, state.model.servers || null, safeActions));
+        body.push(table(state.model, t, state.model.servers || null, handlers));
       }
       var planBlock = planPanel(state.plan || null, t, planHandlers);
       if (planBlock !== null) body.push(planBlock);
@@ -1050,12 +1109,26 @@ function injectStyle() {
       var draftHook = React.useState(null);
       var draft = draftHook[0];
       var setDraft = draftHook[1];
+      var planNodeHook = React.useState({ node: null });
+      var planNode = planNodeHook[0];
       var diffHook = React.useState(false);
       var diffExpanded = diffHook[0];
       var setDiffExpanded = diffHook[1];
       var copiedHook = React.useState(false);
       var copied = copiedHook[0];
       var setCopied = copiedHook[1];
+
+      /** Scroll the plan block into view once it has rendered. */
+      function revealPlan() {
+        var run = function () {
+          var node = planNode.node;
+          if (node && typeof node.scrollIntoView === 'function') {
+            node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+        else setTimeout(run, 0);
+      }
 
       /** The rows the plan block offers, in the order the table shows them. */
       function planPresets() {
@@ -1102,6 +1175,10 @@ function injectStyle() {
           } else {
             setPlanState({ phase: 'ready', request: request, report: read.model, error: null });
           }
+          // The settings container scrolls; the plan lives at the bottom, so a
+          // click on a row must bring it into view or it looks like nothing
+          // happened.
+          revealPlan();
         }).catch(function (error) {
           setPlanState({
             phase: 'error',
@@ -1235,6 +1312,9 @@ function injectStyle() {
             if (!form) return;
             setDraft(form);
             requestPlan(form.preset, form.action, form.value);
+          },
+          attachPlan: function (node) {
+            planNode.node = node;
           },
           onCopy: copyCommand,
           onToggleDiff: function () { setDiffExpanded(function (value) { return value !== true; }); },

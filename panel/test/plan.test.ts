@@ -114,6 +114,41 @@ const handlers = {
   copied: false,
 };
 
+/** Every node of a rendered tree, depth first. */
+function findNodes(tree: unknown, match: (node: { props?: Record<string, unknown> }) => boolean): { props?: Record<string, unknown> }[] {
+  const found: { props?: Record<string, unknown> }[] = [];
+  const walk = (node: unknown): void => {
+    if (node === null || node === undefined || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    const element = node as { props?: Record<string, unknown> };
+    if (match(element)) found.push(element);
+    const children = element.props?.['children'];
+    if (children !== undefined) walk(children);
+  };
+  walk(tree);
+  return found;
+}
+
+/** A two-preset screen model: one hidden by policy, one with MCP available. */
+function liveModel(): { profile: string; servers: { enabled: string[]; disabled: string[] }; ledger: null; presets: Record<string, unknown>[] } {
+  const row = (id: string, label: string, availability: string) => ({
+    id,
+    name: id,
+    declared: { toolRows: 4, skills: { assigned: 2, pool: 2, hostProvided: 0 }, mcpPolicy: { label, raw: label === 'hidden' ? ['$mcp'] : [] } },
+    measured: { tools: 74, skills: 2, tokens: 14626, generatedAt: '2026-11-30T14:41:34.806Z', source: 'session-header' },
+    mcpAvailability: availability,
+  });
+  return {
+    profile: 'web',
+    servers: { enabled: ['bitwarden'], disabled: ['cloudflare'] },
+    ledger: null,
+    presets: [row('researcher', 'hidden', 'unverified'), row('chief', 'none', 'available')],
+  };
+}
+
 function render(state: Record<string, unknown>): string {
   return Capabilities.serializeTree(component.planPanel(state, t, handlers));
 }
@@ -350,24 +385,88 @@ test('the section renders the plan block under the table', () => {
   assert.equal(text.indexOf('dcp-table') < text.indexOf('dcp-plan'), true);
 });
 
-test('without a plan the section draws no plan block at all', () => {
-  const model = {
-    profile: 'web',
-    servers: { enabled: [], disabled: [] },
-    ledger: null,
-    presets: [
-      {
-        id: 'chief',
-        name: 'Chief',
-        declared: { toolRows: 2, skills: { assigned: 3, pool: 3, hostProvided: 0 }, mcpPolicy: { label: 'none', raw: [] } },
-        measured: null,
-        mcpAvailability: 'unverified',
-      },
-    ],
-  };
-  const text = Capabilities.serializeTree(
-    component.content({ phase: 'ready', model, error: null }, t, () => {}, 'cards', null),
-  );
-  assert.doesNotMatch(text, /data-action=open-plan[\s\S]*dcp-planCtl/u, 'no plan block before the first plan');
-  assert.doesNotMatch(text, /dcp-planCtl/, 'no controls before the first plan');
+test('clicking the row link calls the handler with that preset, and never throws', () => {
+  const model = liveModel();
+  const seen: string[] = [];
+  const tree = component.content({ phase: 'ready', model, error: null }, t, () => {}, 'table', null, {
+    onOpen: (preset: string) => seen.push(preset),
+  });
+  const links = findNodes(tree, (node) => node.props?.['data-action'] === 'open-plan');
+  assert.equal(links.length, model.presets.length, 'one link per row');
+  const researcherLink = links.find((node) => node.props?.['data-plan-open'] === 'researcher');
+  assert.ok(researcherLink !== undefined);
+  const click = researcherLink.props?.['onClick'] as () => void;
+  assert.equal(typeof click, 'function');
+  click();
+  assert.deepEqual(seen, ['researcher'], 'the handler receives the row preset id');
 });
+
+test('the section wires every handler the markup can ask for', () => {
+  // The handlers the component itself passes down; a new one that the section
+  // forgets to forward is exactly the bug this test exists for.
+  const names = ['onOpen', 'onSelectPreset', 'onSelectAction', 'onValue', 'onBuild', 'onCopy', 'onToggleDiff'];
+  const calls: string[] = [];
+  const actions: Record<string, unknown> = {};
+  for (const name of names) actions[name] = () => calls.push(name);
+  const model = liveModel();
+  // A skill plan renders the value field as well, so the walk below covers every
+  // interactive node the section can produce.
+  const plan = ready(planReport({ diff: DIFF, target: { preset: 'coder', action: 'skill-grant', skill: 'plan-mod' } }), {
+    preset: 'coder',
+    action: 'skill-grant',
+    value: 'plan-mod',
+  });
+
+  const tree = component.content({ phase: 'ready', model, error: null, plan }, t, () => {}, 'table', null, actions);
+
+  // Every interactive node must be wired to something: a handler reachable from
+  // the tree is a handler the section forwarded.
+  const interactive = findNodes(tree, (node) => typeof node.props?.onClick === 'function' || typeof node.props?.onChange === 'function');
+  assert.ok(interactive.length > 0);
+  for (const node of interactive) {
+    const handler = (node.props?.['onClick'] ?? node.props?.['onChange']) as () => void;
+    handler();
+  }
+  for (const name of names) {
+    assert.ok(calls.includes(name), `handler ${name} never reached the markup`);
+  }
+});
+
+test('a missing handler is a no-op, not a crash inside a click', () => {
+  const model = liveModel();
+  // Nothing wired at all: the old code threw `TypeError: actions.onOpen is not a function`.
+  const tree = component.content({ phase: 'ready', model, error: null }, t, () => {}, 'cards', null);
+  const whileWarn = console.warn;
+  console.warn = () => undefined;
+  try {
+    for (const node of findNodes(tree, (item) => typeof item.props?.onClick === 'function')) {
+      assert.doesNotThrow(() => (node.props?.['onClick'] as () => void)());
+    }
+  } finally {
+    console.warn = whileWarn;
+  }
+});
+
+test('before the first plan the block still exists, with its controls and a hint', () => {
+  const model = liveModel();
+  const text = Capabilities.serializeTree(
+    component.content({ phase: 'ready', model, error: null }, t, () => {}, 'table', null, {}),
+  );
+  assert.match(text, /\[data-plan=idle\]/);
+  assert.match(text, /План изменений/);
+  assert.match(text, /выбери пресет и действие/);
+  assert.match(text, /\[data-plan-select=preset\]/);
+  assert.match(text, /\[data-action=build-plan\]/);
+});
+
+test('the idle block never claims a plan: no diff, no apply, no copy', () => {
+  const model = liveModel();
+  const text = Capabilities.serializeTree(
+    component.content({ phase: 'ready', model, error: null }, t, () => {}, 'cards', null, {}),
+  );
+  assert.match(text, /\[data-plan=idle\]/);
+  assert.doesNotMatch(text, /Дифф патча/);
+  assert.doesNotMatch(text, /\[data-action=apply\]/);
+  assert.doesNotMatch(text, /\[data-action=copy\]/);
+});
+
