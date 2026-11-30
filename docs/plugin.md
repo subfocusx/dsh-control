@@ -70,15 +70,46 @@ grep -n -A6 '^# == dsh-tool-visibility' /tmp/pv-home/composed.yml
     onUnknown: match
     policies:
       researcher:
-        deny: ["mcp__*"]
+        deny: ["$mcp"]
       tester:
-        deny: ["mcp__*"]
+        deny: ["$mcp"]
       analyst:
-        deny: ["mcp__*"]
+        deny: ["$mcp"]
       coder:
-        deny: ["mcp__*"]
+        deny: ["$mcp"]
       # chief — без политики: координатор видит всё, включая MCP
 ```
+
+`$mcp` — служебный алиас, а не глоб: он разворачивается в четыре шаблона
+(`mcp__*`, `list_mcp_resources`, `list_mcp_resource_templates`,
+`read_mcp_resource`) до разворота глобов, поэтому `restrict()` по-прежнему
+получает точные имена. Работает и в `deny`, и в `allow`, сочетается с обычными
+шаблонами; неизвестный `$…`-токен отклоняется валидацией с перечнем известных
+алиасов.
+
+### Почему одного `mcp__*` мало
+
+`mcp__*` закрывает инструменты MCP-**серверов**, но не три нативных инструмента
+MCP-**ресурсов**: `list_mcp_resources`, `list_mcp_resource_templates`,
+`read_mcp_resource`. Они видны любому агенту и шаблоном `mcp__*` не матчатся.
+В приёмке 2026-11-30 у `researcher` после маски оставалось 77 инструментов, и
+модель через `list_mcp_resources` перечислила MCP-серверы и получила ответ
+сервера bitwarden — то есть «у роли нет MCP» одним `mcp__*` не достигается.
+Разница ровно в эти три инструмента и 254 токена.
+
+Числа на одном и том же дампе имён и тех же сессиях (`request/header.tools`,
+формула `ceil(len(JSON)/4)+4`):
+
+| Политика `researcher` | Инструментов | Токенов |
+|---|---:|---:|
+| без маски | 218 | 38 452 |
+| `deny: ["mcp__*"]` | 77 | 14 880 |
+| `deny: ["$mcp"]` | **74** | **14 626** |
+
+`$mcp` воспроизводит потолок D0 (MCP-серверы выключены полностью). У `tester`
+`deny: ["mcp__*"]` даёт 84 инструмента и 16 339 токенов, у `coder` — 81 и
+16 099, у `analyst` — 81 и 15 739; `chief` без политики остаётся 229 / 141
+`mcp__*` / 41 418 токенов.
 
 Проверка на сохранённом дампе имён (в репозитории —
 `plugin/test/fixtures/names-dump.json`, снят из `request/header` реальных
@@ -91,8 +122,19 @@ node plugin/bin/verify.mjs \
 ```
 
 Реальный результат этой политики: у `researcher`/`coder`/`analyst`/`tester`
-`deny: ["mcp__*"]` разворачивается ровно в **141** имя, `chief` остаётся
-`policy=no`, суммарно `deny=564`.
+`deny: ["$mcp"]` разворачивается ровно в **144** имени, `chief` остаётся
+`policy=no`, суммарно `deny=576`; отчёт печатает отдельным блоком, во что
+развернулся алиас:
+
+```
+researcher     218  yes      144      0          0  deny $mcp
+chief          229  no         0      0          0  —
+
+totals: presets=5 policies=4 deny=576 allow=0 unmatched=0
+
+aliases (expanded to patterns before matching):
+  researcher: $mcp -> mcp__*, list_mcp_resources, list_mcp_resource_templates, read_mcp_resource
+```
 
 ## Что проверить на живом стенде
 
