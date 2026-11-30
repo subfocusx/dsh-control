@@ -32,6 +32,7 @@ import {
   officeSkillCatalog,
   planMasks,
   readPresetSkillState,
+  resolvePoolDir,
   type MaskPlan,
 } from './skill-mask.ts';
 import { declaredSkillRoots } from './skills-scan.ts';
@@ -325,16 +326,39 @@ export function planDeployMasks(options: {
     });
 
     const allowSet = new Set(allow);
-    const poolHidden = catalog.candidates
+    // After a deployment the preset's `customSkillDirs` starts with
+    // `<profile>/skill-masks/<preset>`, a directory this tool fills with stubs on
+    // purpose. Scanning it as a pool would report every stub as drift ("pool has
+    // names outside the allow-list") on every repeat run, so the drift check looks
+    // at the real pools only: a name added to `skill-pools/<preset>` later must
+    // still be reported, while the mask directory must never be.
+    const maskDir = path.resolve(path.join(options.profileDir, 'skill-masks', preset));
+    const driftDirs = (state.dirs ?? []).filter(
+      (dir) => resolvePoolDir(dir, { profileDir: options.profileDir, env: options.env }) !== maskDir,
+    );
+    const driftCatalog =
+      driftDirs.length === (state.dirs ?? []).length
+        ? catalog
+        : buildCandidateCatalog({
+            poolDirs: driftDirs,
+            env: options.env,
+            profileDir: options.profileDir,
+            includeDefaultRoots: false,
+            office,
+          });
+    const poolHidden = driftCatalog.candidates
       .filter((candidate) => candidate.sources.includes('preset-pool') && !allowSet.has(candidate.name))
       .map((candidate) => candidate.name);
     const allowOutsidePool = allow.filter(
-      (name) => !catalog.candidates.some((candidate) => candidate.name === name && candidate.sources.includes('preset-pool')),
+      (name) =>
+        !driftCatalog.candidates.some(
+          (candidate) => candidate.name === name && candidate.sources.includes('preset-pool'),
+        ),
     );
 
     if (poolHidden.length > 0) {
       notes.push(
-        `внимание: пул пресета "${preset}" содержит имена вне allow-списка (${poolHidden.join(', ')}): ` +
+        `внимание: в пуле пресета "${preset}" есть имена вне allow-списка (${poolHidden.join(', ')}): ` +
           'маска их скроет. Обновите allow-список в src/lib/deploy.ts, если это не задумано',
       );
     }

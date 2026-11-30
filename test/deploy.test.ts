@@ -152,7 +152,66 @@ test('planDeployMasks reports pool drift instead of silently hiding a new skill'
     for (const mask of planned.masks) {
       assert.deepEqual(mask.poolHidden, ['added-later-skill']);
     }
-    assert.match(planned.notes.join('\n'), /пул пресета "researcher" содержит имена вне allow-списка/);
+    assert.match(planned.notes.join('\n'), /в пуле пресета "researcher" есть имена вне allow-списка/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('planDeployMasks does not report the mask directory as pool drift on a repeat run', () => {
+  const fixture = makeFixture();
+  try {
+    const before = fs.readFileSync(fixture.patch, 'utf8');
+    // First run: the mask directory does not exist yet.
+    const first = planDeployMasks({ patchText: before, profile: 'web', profileDir: fixture.profileDir, env: fixture.env });
+    const applied = applyOps(before, deployOps(first.masks), { label: fixture.patch });
+    assert.equal(applied.ok, true);
+    // The deployment writes stubs into <profile>/skill-masks/<preset>; a repeat run
+    // sees that directory first in customSkillDirs.
+    const stubDir = path.join(fixture.profileDir, 'skill-masks', 'researcher', 'stale-stub-skill');
+    fs.mkdirSync(stubDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(stubDir, 'SKILL.md'),
+      '---\nname: stale-stub-skill\ndescription: "Masked by dsh-control"\ndisable-model-invocation: true\n---\n',
+      'utf8',
+    );
+
+    const second = planDeployMasks({
+      patchText: applied.text,
+      profile: 'web',
+      profileDir: fixture.profileDir,
+      env: fixture.env,
+    });
+    const researcher = second.masks.find((mask) => mask.preset === 'researcher');
+    assert.deepEqual(researcher?.poolHidden, []);
+    assert.deepEqual(researcher?.allowOutsidePool, []);
+    assert.equal(second.notes.some((note) => note.includes('вне allow-списка')), false);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('planDeployMasks still reports real pool drift when the mask directory is present', () => {
+  const fixture = makeFixture({ extraPool: true });
+  try {
+    const before = fs.readFileSync(fixture.patch, 'utf8');
+    const first = planDeployMasks({ patchText: before, profile: 'web', profileDir: fixture.profileDir, env: fixture.env });
+    const applied = applyOps(before, deployOps(first.masks), { label: fixture.patch });
+    assert.equal(applied.ok, true);
+    const stubDir = path.join(fixture.profileDir, 'skill-masks', 'researcher', 'stale-stub-skill');
+    fs.mkdirSync(stubDir, { recursive: true });
+    fs.writeFileSync(path.join(stubDir, 'SKILL.md'), '---\nname: stale-stub-skill\n---\n', 'utf8');
+
+    const second = planDeployMasks({
+      patchText: applied.text,
+      profile: 'web',
+      profileDir: fixture.profileDir,
+      env: fixture.env,
+    });
+    const researcher = second.masks.find((mask) => mask.preset === 'researcher');
+    // Only the real pool drift, never the stub directory.
+    assert.deepEqual(researcher?.poolHidden, ['added-later-skill']);
+    assert.match(second.notes.join('\n'), /в пуле пресета "researcher" есть имена вне allow-списка \(added-later-skill\)/);
   } finally {
     fixture.cleanup();
   }
