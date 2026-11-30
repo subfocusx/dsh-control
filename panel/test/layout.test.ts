@@ -169,16 +169,45 @@ test('the card layout hides the header and labels all three rows', () => {
     assert.deepEqual(values.slice(-3), ['Инструменты', 'Скиллы', 'MCP']);
     assert.equal(labels.length, values.length, 'no label is empty');
     assert.match(row, /<td\.dcp-cell\.dcp-cardHead\[data-label=Пресет\]>/u);
-    assert.match(row, /<span\.dcp-presetId>/u, 'the preset id sits under its name');
+    assert.match(row, /<span\.dcp-presetId/u, 'the preset id sits under its name');
     assert.doesNotMatch(row, /<details[^>]*open/u, 'the detail lists stay collapsed');
   }
 });
 
+test('nothing is truncated: no ellipsis, no nowrap on secondary lines', () => {
+  assert.doesNotMatch(css, /text-overflow/u, 'no truncation rule is left anywhere');
+  const nowrap = [...css.matchAll(/([^{}]+)\{[^}]*white-space:nowrap[^}]*\}/gu)].map((match) => (match[1] ?? '').trim());
+  assert.deepEqual(nowrap, ['.dcp-table td.dcp-num .dcp-fact'], 'only the measured number may refuse to wrap');
+  assert.match(baseCss(), /\.dcp-note\{[^}]*white-space:normal/u);
+  assert.match(
+    css,
+    /\[data-layout="cards"\] \.dcp-note, \[data-layout="cards"\] \.dcp-details>summary \{ white-space: normal; overflow-wrap: anywhere; \}/u,
+    'the card layout explicitly allows wrapping',
+  );
+  const { text } = screen('cards');
+  assert.doesNotMatch(text, /…/u, 'no ellipsis character is rendered');
+});
+
+test('the rows share one height and keep their numbers on one alignment', () => {
+  assert.match(baseCss(), /\.dcp-table tbody td\{height:76px;vertical-align:top;\}/u);
+  assert.match(cardCss(), /tbody td \{ height: auto; \}/u, 'cards size themselves');
+  assert.match(baseCss(), /\.dcp-table th,\.dcp-table td\{text-align:left;/u, 'header and values align the same way');
+});
+
+test('the MCP cell shows short state words and keeps the long form in the tooltip', () => {
+  const { text } = screen('table');
+  assert.match(text, /<span\.dcp-fact\[title=Скрыт политикой пресета\]>\s+Скрыт политикой/u);
+  assert.match(text, /<details\.dcp-details\[title=Записи политики: \$mcp\]>\s+<summary>\s+Записи политики: 1/u);
+  assert.match(text, /Выключено серверов: 1/u);
+  assert.doesNotMatch(text, /…/u, 'nothing is elided with an ellipsis character');
+});
+
 test('the measured date and the declared line are separate single lines', () => {
   const { text } = screen('table');
-  assert.match(text, /Измерено · 2026-11-30 14:41 UTC/u);
-  assert.match(text, /Конфигурация: 4 строк инструментов · токенов 14626/u);
-  assert.doesNotMatch(text, /Измерено[^\n]*\n\s*Конфигурация[^\n]*\n\s*токен/u, 'no third line for tokens');
+  assert.match(text, /Измерено 30\.11 14:41 UTC/u);
+  assert.match(text, /4 строк · 14 626 токенов/u);
+  assert.match(text, /видно 2 · пул 2 · хост 0/u);
+  assert.match(text, /\[title=2026-11-30 14:41 UTC\]/u, 'the full date stays in the tooltip');
 });
 
 test('the layout follows the measured container width', () => {

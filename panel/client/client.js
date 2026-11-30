@@ -40,22 +40,25 @@
     measured: 'Measured',
     notMeasured: 'No measurement',
     declared: 'Configuration',
-    declaredToolRows: '{n} tool rows',
-    declaredSkills: 'visible {assigned}, pool {pool}, host {host}',
-    policyHidden: 'Hidden by the preset policy',
+    declaredToolRows: '{n} rows',
+    declaredSkills: 'visible {assigned} · pool {pool} · host {host}',
+    policyHidden: 'Hidden by policy',
+    policyHiddenFull: 'Hidden by the preset policy',
     disabledGlobally: 'Disabled globally',
     available: 'Available',
     unverified: 'Unverified',
     policyRaw: 'Policy entries: {raw}',
+    policyRawCount: 'Policy entries: {n}',
     serversOff: 'Servers switched off: {names}',
+    serversOffCount: 'Servers off: {n}',
     loading: 'Loading…',
     empty: 'No presets reported.',
     errorTitle: 'The check failed',
     errorCommand: 'Command',
     errorStderr: 'Diagnostics',
     retry: 'Retry',
-    measuredOn: 'Measured · {date}',
-    tokens: 'tokens {n}',
+    measuredOn: 'Measured {date}',
+    tokens: '{n} tokens',
     source: 'Source: {kind} on {host}'
   };
 
@@ -71,22 +74,25 @@
     measured: 'Измерено',
     notMeasured: 'Нет замера',
     declared: 'Конфигурация',
-    declaredToolRows: '{n} строк инструментов',
-    declaredSkills: 'видно {assigned}, пул {pool}, хост {host}',
-    policyHidden: 'Скрыт политикой пресета',
+    declaredToolRows: '{n} строк',
+    declaredSkills: 'видно {assigned} · пул {pool} · хост {host}',
+    policyHidden: 'Скрыт политикой',
+    policyHiddenFull: 'Скрыт политикой пресета',
     disabledGlobally: 'Выключен глобально',
     available: 'Доступен',
     unverified: 'Не проверено',
     policyRaw: 'Записи политики: {raw}',
+    policyRawCount: 'Записи политики: {n}',
     serversOff: 'Выключенные серверы: {names}',
+    serversOffCount: 'Выключено серверов: {n}',
     loading: 'Загрузка…',
     empty: 'Пресеты не найдены.',
     errorTitle: 'Проверка не удалась',
     errorCommand: 'Команда',
     errorStderr: 'Диагностика',
     retry: 'Повторить',
-    measuredOn: 'Измерено · {date}',
-    tokens: 'токенов {n}',
+    measuredOn: 'Измерено {date}',
+    tokens: '{n} токенов',
     source: 'Источник: {kind} на {host}'
   };
 
@@ -111,6 +117,20 @@
     if (isNaN(date.getTime())) return iso;
     var text = date.toISOString().slice(0, 16).replace('T', ' ');
     return text + ' UTC';
+  }
+
+  /** ISO timestamp → `DD.MM HH:MM UTC`, the short form the dense table uses. */
+  function formatDateShort(iso) {
+    if (typeof iso !== 'string' || iso.length === 0) return '';
+    var date = new Date(iso);
+    if (isNaN(date.getTime())) return iso;
+    var text = date.toISOString();
+    return text.slice(8, 10) + '.' + text.slice(5, 7) + ' ' + text.slice(11, 16) + ' UTC';
+  }
+
+  /** `14626` → `14 626`, so a five-digit token count stays readable in one line. */
+  function groupDigits(value) {
+    return String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
   }
 
   /**
@@ -144,8 +164,10 @@ function cardRules(prefix) {
     p + '.dcp-table, ' + p + '.dcp-table tbody { display: block; width: 100%; }',
     p + '.dcp-table thead { display: none; }',
     p + '.dcp-table tbody tr { display: flex; flex-direction: column; gap: 3px; border: 1px solid var(--dsw-alias-border-tertiary, rgba(140,140,140,.28)); border-radius: 10px; padding: 8px 10px; margin: 0 0 8px; }',
+    p + '.dcp-table tbody td { height: auto; }',
     p + '.dcp-table tbody tr:last-child { margin-bottom: 0; }',
     p + '.dcp-table tbody td { display: grid; grid-template-columns: minmax(72px, 36%) 1fr; gap: 10px; align-items: start; border: 0; padding: 0; }',
+    p + '.dcp-note, ' + p + '.dcp-details>summary { white-space: normal; overflow-wrap: anywhere; }',
     p + '.dcp-table tbody td.dcp-cardHead { display: flex; flex-direction: column; gap: 1px; padding-bottom: 2px; border-bottom: 0; }',
     label + ' { display: block; }',
     p + '.dcp-table tbody td.dcp-cardHead .dcp-label { display: none; }',
@@ -169,19 +191,19 @@ function buildCss() {
   '.dcp-tableWrap{width:100%;min-width:0;}',
   '.dcp-table{width:100%;border-collapse:collapse;table-layout:fixed;}',
   '.dcp-table th,.dcp-table td{text-align:left;vertical-align:top;padding:6px 8px;border-bottom:1px solid var(--dsw-alias-border-tertiary,rgba(140,140,140,.25));overflow-wrap:anywhere;}',
+  '.dcp-table tbody td{height:76px;vertical-align:top;}',
   '.dcp-table th{font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));padding-bottom:4px;}',
   '.dcp-table th.dcp-num,.dcp-table td.dcp-num{font-variant-numeric:tabular-nums;}',
   '.dcp-table td.dcp-num .dcp-fact{white-space:nowrap;}',
-  '.dcp-table tbody tr:last-child td{border-bottom:0;}',
   '.dcp-cell{min-width:0;}',
   '.dcp-value{display:flex;flex-direction:column;gap:1px;min-width:0;}',
   '.dcp-fact{font-weight:600;}',
-  '.dcp-note{font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+  '.dcp-note{font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));white-space:normal;overflow-wrap:anywhere;}',
   '.dcp-label{display:none;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
-  '.dcp-presetId{font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+  '.dcp-presetId{font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
   '.dcp-missing{font-weight:600;}',
   '.dcp-details{margin:0;}',
-  '.dcp-details>summary{cursor:pointer;font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
+  '.dcp-details>summary{cursor:pointer;font-size:11px;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));white-space:normal;overflow-wrap:anywhere;}',
   '.dcp-error{border:1px solid var(--dsw-alias-border-danger,rgba(200,60,60,.6));border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;}',
   '.dcp-errorTitle{font-weight:600;}',
   '.dcp-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;white-space:pre-wrap;word-break:break-word;}',
@@ -320,7 +342,7 @@ function injectStyle() {
       return [
         h('span', { className: 'dcp-fact' }, String(measuredValue)),
         h('span', { className: 'dcp-note', title: generatedAt ? formatDate(generatedAt) : '' },
-          generatedAt ? fill(t('measuredOn'), { date: formatDate(generatedAt) }) : t('measured'))
+          generatedAt ? fill(t('measuredOn'), { date: formatDateShort(generatedAt) }) : t('measured'))
       ];
     }
 
@@ -344,10 +366,9 @@ function injectStyle() {
     function toolsValue(preset, t) {
       var measured = preset.measured;
       var nodes = fact(measured === null ? null : measured.tools, t, measured && measured.generatedAt);
-      var declared = t('declared') + ': ' + fill(t('declaredToolRows'), { n: preset.declared.toolRows });
-      var secondary = [declared];
+      var secondary = [fill(t('declaredToolRows'), { n: preset.declared.toolRows })];
       if (measured !== null && measured.tokens !== null && measured.tokens !== undefined) {
-        secondary.push(fill(t('tokens'), { n: measured.tokens }));
+        secondary.push(fill(t('tokens'), { n: groupDigits(measured.tokens) }));
       }
       var line = secondary.join(' · ');
       nodes.push(h('span', { className: 'dcp-note', title: line }, line));
@@ -359,7 +380,7 @@ function injectStyle() {
       var measured = preset.measured;
       var skills = preset.declared.skills;
       var nodes = fact(measured === null ? null : measured.skills, t, measured && measured.generatedAt);
-      var line = t('declared') + ': ' + fill(t('declaredSkills'), {
+      var line = fill(t('declaredSkills'), {
         assigned: skills.assigned,
         pool: skills.pool,
         host: skills.hostProvided
@@ -372,18 +393,18 @@ function injectStyle() {
     function mcpValue(preset, t, servers) {
       var key = mcpStateKey(preset);
       var nodes = [
-        h('span', { className: 'dcp-fact', title: t(key) }, t(key))
+        h('span', { className: 'dcp-fact', title: t(key === 'policyHidden' ? 'policyHiddenFull' : key) }, t(key))
       ];
       var raw = preset.declared.mcpPolicy.raw || [];
       if (raw.length > 0) {
-        nodes.push(h('details', { className: 'dcp-details' }, [
-          h('summary', { title: raw.join(', ') }, fill(t('policyRaw'), { raw: raw.join(', ') })),
+        nodes.push(h('details', { className: 'dcp-details', title: fill(t('policyRaw'), { raw: raw.join(', ') }) }, [
+          h('summary', null, fill(t('policyRawCount'), { n: raw.length })),
           h('span', { className: 'dcp-code' }, raw.join('\n'))
         ]));
       }
       if (servers && servers.disabled && servers.disabled.length > 0) {
-        nodes.push(h('details', { className: 'dcp-details' }, [
-          h('summary', { title: servers.disabled.join(', ') }, fill(t('serversOff'), { names: servers.disabled.join(', ') })),
+        nodes.push(h('details', { className: 'dcp-details', title: fill(t('serversOff'), { names: servers.disabled.join(', ') }) }, [
+          h('summary', null, fill(t('serversOffCount'), { n: servers.disabled.length })),
           h('span', { className: 'dcp-code' }, servers.disabled.join('\n'))
         ]));
       }
@@ -407,9 +428,9 @@ function injectStyle() {
       return h('div', { className: 'dcp-tableWrap' }, [
         h('table', { className: 'dcp-table' }, [
           h('colgroup', null, [
-            h('col', { style: { width: '26%' } }),
-            h('col', { style: { width: '30%' } }),
             h('col', { style: { width: '20%' } }),
+            h('col', { style: { width: '30%' } }),
+            h('col', { style: { width: '26%' } }),
             h('col', { style: { width: '24%' } })
           ]),
           h('thead', null, h('tr', null, [
@@ -616,6 +637,7 @@ function injectStyle() {
     if (props['data-label']) attrs.push('[data-label=' + props['data-label'] + ']');
     if (props['data-preset']) attrs.push('[data-preset=' + props['data-preset'] + ']');
     if (props['data-layout']) attrs.push('[data-layout=' + props['data-layout'] + ']');
+    if (props.title) attrs.push('[title=' + props.title + ']');
     if (props.role) attrs.push('[role=' + props.role + ']');
     var line = pad + '<' + type + attrs.join('') + '>\n';
     var kids = props.children;

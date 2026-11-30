@@ -127,14 +127,15 @@ test('all five presets are on screen, each with its measured number and date', (
   assert.ok(text.includes('74'), 'researcher tools');
   assert.ok(text.includes('229'), 'chief tools');
   assert.ok(text.includes('Измерено'), 'measured numbers are labelled');
-  assert.ok(text.includes('2026-11-30 14:41 UTC'), 'the measurement date is shown');
+  assert.ok(text.includes('Измерено 30.11 14:41 UTC'), 'the short measurement date is shown');
+  assert.ok(text.includes('[title=2026-11-30 14:41 UTC]'), 'the full date lives in the tooltip');
 });
 
-test('declared values sit next to the measured ones and say "Конфигурация"', () => {
+test('declared values sit next to the measured ones as short dense lines', () => {
   const text = render({ phase: 'ready', model: MODEL, error: null });
-  assert.ok(text.includes('Конфигурация'));
-  assert.ok(text.includes('7 строк инструментов'));
-  assert.ok(text.includes('видно 2, пул 1, хост 4'));
+  assert.ok(text.includes('7 строк'), 'the declared tool rows');
+  assert.ok(text.includes('видно 2 · пул 1 · хост 4'), 'the declared skill split');
+  assert.ok(text.includes('токенов'), 'the measured token count');
 });
 
 test('an empty journal says "Нет замера" for every preset instead of inventing numbers', () => {
@@ -201,7 +202,8 @@ test('every state word exists in both locales', () => {
   assert.equal(ru.measured, 'Измерено');
   assert.equal(ru.notMeasured, 'Нет замера');
   assert.equal(ru.declared, 'Конфигурация');
-  assert.equal(ru.policyHidden, 'Скрыт политикой пресета');
+  assert.equal(ru.policyHidden, 'Скрыт политикой');
+  assert.equal(ru.policyHiddenFull, 'Скрыт политикой пресета');
   assert.equal(ru.disabledGlobally, 'Выключен глобально');
   assert.equal(ru.available, 'Доступен');
   assert.equal(ru.unverified, 'Не проверено');
