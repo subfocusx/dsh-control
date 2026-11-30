@@ -127,6 +127,36 @@ export function displayTag(tag: string): string {
 }
 
 /**
+ * Parse a Cordis-dialect YAML text into a mutable `yaml` Document.
+ *
+ * This is the write-layer entry point: it keeps comments, blank lines and the
+ * original quoting style, because `Document#toString()` reproduces the source
+ * byte for byte until a node is actually changed. `!!js` values become
+ * {@link JsExpr} markers, so serializing puts the expression source back.
+ *
+ * @throws {YamlError} on a syntax error.
+ */
+export function parseCordisDocument(text: string, options: { label?: string } = {}): Document.Parsed {
+  const label = options.label ?? 'YAML';
+  const doc = parseDocument(text, {
+    logLevel: 'silent',
+    prettyErrors: true,
+    customTags: [
+      {
+        tag: 'tag:yaml.org,2002:js',
+        resolve: (value: string | null) => new JsExpr('tag:yaml.org,2002:js', value ?? ''),
+      },
+    ],
+  });
+  if (doc.errors.length > 0) {
+    const described = describe(doc.errors[0]);
+    const where = described.line === null ? '' : ` (строка ${described.line}, столбец ${described.column ?? 1})`;
+    throw new YamlError(`${label}: ошибка разбора YAML: ${described.message}${where}`, described.line, described.column);
+  }
+  return doc;
+}
+
+/**
  * Parse a Cordis-dialect YAML document.
  *
  * Never throws for unknown tags in `keep` mode; throws {@link YamlError} for

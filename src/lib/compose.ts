@@ -80,6 +80,16 @@ export type ComposeOptions = {
   timeoutMs?: number;
   /** Temp dir for the profile mirror (defaults to `os.tmpdir()`). */
   tmpDir?: string;
+  /**
+   * Explicit profile directory to compose, instead of `$DSH_HOME/profiles/<p>`.
+   * Used by the write-layer to compose a profile *copy* without touching it.
+   */
+  profileDir?: string;
+  /**
+   * When set, the profile patch in the mirror is replaced with this text.
+   * Nothing is written anywhere except the throwaway mirror.
+   */
+  patchText?: string;
 };
 
 /** Composed tree plus everything the report needs to stay honest. */
@@ -131,6 +141,86 @@ function isDir(candidate: string): boolean {
     return fs.statSync(candidate).isDirectory();
   } catch {
     return false;
+  }
+}
+
+/** `link:`/`file:` dependencies declared by a profile manifest. */
+function readLinkDependencies(profileDir: string): Record<string, string> {
+  const manifestPath = path.join(profileDir, 'package.json');
+  if (!isFile(manifestPath)) return {};
+  try {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+      dependencies?: Record<string, unknown>;
+    };
+    const out: Record<string, string> = {};
+    for (const [name, spec] of Object.entries(manifest.dependencies ?? {})) {
+      if (typeof spec !== 'string') continue;
+      if (spec.startsWith('link:')) out[name] = path.resolve(profileDir, spec.slice('link:'.length));
+      else if (spec.startsWith('file:')) out[name] = path.resolve(profileDir, spec.slice('file:'.length));
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Expose a profile's `node_modules` inside the mirror.
+ *
+ * When the profile directory itself is copied elsewhere (the write-layer
+ * target copy), relative symlinks inside its `node_modules` may no longer
+ * resolve: `cp -a` keeps `../../../../...` links whose depth now points outside
+ * the copy. A whole-directory symlink is therefore only safe for the original
+ * profile; for a copy every entry becomes an absolute link, and a broken
+ * `link:` dependency is repaired from the manifest. Nothing is written into the
+ * source directory.
+ */
+function linkNodeModules(sourceProfileDir: string, mirrorProfileDir: string, exactLayout: boolean): void {
+  const modules = path.join(sourceProfileDir, 'node_modules');
+  if (!isDir(modules)) return;
+
+  let modulesIsLink = false;
+  try {
+    modulesIsLink = fs.lstatSync(modules).isSymbolicLink();
+  } catch {
+    modulesIsLink = false;
+  }
+
+  if (!exactLayout || modulesIsLink) {
+    try {
+      fs.symlinkSync(modules, path.join(mirrorProfileDir, 'node_modules'), 'dir');
+      return;
+    } catch {
+      // Fall through to the per-entry layout below.
+    }
+  }
+
+  const mirrorModules = path.join(mirrorProfileDir, 'node_modules');
+  fs.mkdirSync(mirrorModules, { recursive: true });
+  const linkDeps = readLinkDependencies(sourceProfileDir);
+
+  for (const entry of fs.readdirSync(modules, { withFileTypes: true })) {
+    const source = path.join(modules, entry.name);
+    const destination = path.join(mirrorModules, entry.name);
+    let target = source;
+    try {
+      if (fs.lstatSync(source).isSymbolicLink()) {
+        try {
+          target = fs.realpathSync(source);
+        } catch {
+          target = linkDeps[entry.name] ?? source;
+        }
+      } else {
+        target = source;
+      }
+      fs.symlinkSync(target, destination, entry.isDirectory() ? 'dir' : 'file');
+    } catch {
+      try {
+        fs.cpSync(source, destination, { recursive: true, dereference: false });
+      } catch {
+        // A package that cannot be mirrored is left out; the engine reports it.
+      }
+    }
   }
 }
 
@@ -189,8 +279,9 @@ export function buildProfileMirror(
   profile: string,
   env: Env = process.env,
   tmpDir: string = os.tmpdir(),
+  sourceDir?: string,
 ): { root: string; profileDir: string; cleanup: () => void } {
-  const liveDir = assertProfileExists(profile, env);
+  const liveDir = sourceDir ?? assertProfileExists(profile, env);
   const root = fs.mkdtempSync(path.join(tmpDir, 'dsh-control-compose-'));
   const profileDir = path.join(root, 'profiles', profile);
 
@@ -210,14 +301,7 @@ export function buildProfileMirror(
       if (isFile(source)) fs.copyFileSync(source, path.join(profileDir, name));
     }
 
-    const modules = path.join(liveDir, 'node_modules');
-    if (isDir(modules)) {
-      try {
-        fs.symlinkSync(modules, path.join(profileDir, 'node_modules'), 'dir');
-      } catch {
-        fs.cpSync(modules, path.join(profileDir, 'node_modules'), { recursive: true, dereference: false });
-      }
-    }
+    linkNodeModules(liveDir, profileDir, sourceDir !== undefined);
 
     const homePatch = resolveHomePatchPath(env);
     if (isFile(homePatch)) fs.copyFileSync(homePatch, path.join(root, PATCH_FILENAME));
@@ -236,6 +320,15 @@ export function loadPatchEntries(
 ): { entries: Row[]; unknownTags: UnknownTag[] } {
   if (!isFile(filePath)) return { entries: [], unknownTags: [] };
   const text = fs.readFileSync(filePath, 'utf8');
+  const parsed = parseCordisYaml(text, { label });
+  if (!Array.isArray(parsed.value)) {
+    throw new ComposeError('PATCH_NOT_A_LIST', `${label}: патч-лист должен быть массивом верхнего уровня`);
+  }
+  return { entries: parsed.value as Row[], unknownTags: parsed.unknownTags };
+}
+
+/** Parse a patch list from text (used when the write-layer composes pending content). */
+function parsePatchText(text: string, label: string): { entries: Row[]; unknownTags: UnknownTag[] } {
   const parsed = parseCordisYaml(text, { label });
   if (!Array.isArray(parsed.value)) {
     throw new ComposeError('PATCH_NOT_A_LIST', `${label}: патч-лист должен быть массивом верхнего уровня`);
@@ -352,10 +445,18 @@ function composeWithEngine(
 ): { tree: Row[]; unknownTags: UnknownTag[]; diagnostics: string[] } {
   const run = options.runEngine ?? defaultRunEngine;
   const timeoutMs = options.timeoutMs ?? 60_000;
-  const mirror = buildProfileMirror(options.profile, env, options.tmpDir ?? os.tmpdir());
+  const mirror = buildProfileMirror(
+    options.profile,
+    env,
+    options.tmpDir ?? os.tmpdir(),
+    options.profileDir,
+  );
   const diagnostics: string[] = [];
 
   try {
+    if (options.patchText !== undefined) {
+      fs.writeFileSync(path.join(mirror.profileDir, PATCH_FILENAME), options.patchText, 'utf8');
+    }
     const childEnv: Record<string, string> = {};
     for (const [key, value] of Object.entries({ ...process.env, ...env })) {
       if (typeof value === 'string' && !key.startsWith('DSH_CONTROL_')) childEnv[key] = value;
@@ -406,9 +507,12 @@ function composeProfileOnly(
   env: Env,
   engine: string | null,
   diagnostics: string[],
+  options: { profileDir?: string; patchText?: string } = {},
 ): { tree: Row[]; unknownTags: UnknownTag[]; bundleFiles: string[] } {
-  const profileDir = resolveProfileDir(profile, env);
-  const profilePatch = resolveProfilePatchPath(profile, env);
+  const profileDir = options.profileDir ?? resolveProfileDir(profile, env);
+  const profilePatch = options.patchText === undefined
+    ? resolveProfilePatchPath(profile, env)
+    : path.join(profileDir, PATCH_FILENAME);
   const unknownTags: UnknownTag[] = [];
   let rows: Row[] = [];
 
@@ -424,7 +528,10 @@ function composeProfileOnly(
       : `fallback: применено bundle-патчей: ${String(bundleFiles.length)}`,
   );
 
-  const profileLayer = loadPatchEntries(profilePatch);
+  const profileLayer =
+    options.patchText === undefined
+      ? loadPatchEntries(profilePatch)
+      : parsePatchText(options.patchText, profilePatch);
   unknownTags.push(...profileLayer.unknownTags);
   rows = mergePatchRows(rows, profileLayer.entries);
   diagnostics.push(`fallback: профильный слой ${profilePatch}`);
@@ -441,15 +548,21 @@ function composeProfileOnly(
 export function composeProfile(options: ComposeOptions): ComposeResult {
   const env = options.env ?? process.env;
   const profile = options.profile;
-  assertProfileExists(profile, env);
+  const sourceDir = options.profileDir ?? assertProfileExists(profile, env);
 
   const engine = options.enginePath === undefined ? resolveEnginePath(env) : options.enginePath;
-  const profilePatch = resolveProfilePatchPath(profile, env);
+  const profilePatch =
+    options.patchText === undefined
+      ? resolveProfilePatchPath(profile, env)
+      : path.join(sourceDir, PATCH_FILENAME);
   const homePatch = isFile(resolveHomePatchPath(env)) ? resolveHomePatchPath(env) : null;
 
   // Ownership is read straight from the profile layer: it does not depend on the
   // engine and stays identical in both modes.
-  const profileLayer = loadPatchEntries(profilePatch);
+  const profileLayer =
+    options.patchText === undefined
+      ? loadPatchEntries(profilePatch)
+      : parsePatchText(options.patchText, profilePatch);
   const managedPresetIds = collectPatchPresetIds(profileLayer.entries);
 
   const diagnostics: string[] = [];
@@ -478,7 +591,10 @@ export function composeProfile(options: ComposeOptions): ComposeResult {
   }
 
   diagnostics.push('source: profile-only — упрощённая композиция, не полное дерево движка');
-  const fallback = composeProfileOnly(profile, env, engine, diagnostics);
+  const fallback = composeProfileOnly(profile, env, engine, diagnostics, {
+    profileDir: sourceDir,
+    ...(options.patchText === undefined ? {} : { patchText: options.patchText }),
+  });
   return {
     source: 'profile-only',
     tree: fallback.tree,
