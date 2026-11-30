@@ -1,0 +1,11 @@
+# Example role policy for the five team presets. Mount it as the config of the
+# `tool-visibility` row (see plugin/README.md); chief deliberately has none.
+policies:
+  researcher:
+    deny: ["mcp__*"]
+  coder:
+    deny: ["mcp__*"]
+  analyst:
+    deny: ["mcp__*"]
+  tester:
+    deny: ["mcp__*"]
