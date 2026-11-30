@@ -117,13 +117,23 @@ test('validation rejects empty, malformed and reserved-name policies', () => {
   })
   const byPreset = new Map(problems.map(problem => [problem.preset, problem.message]))
   assert.match(byPreset.get('empty') ?? '', /allow.*deny/)
-  assert.match(byPreset.get('badAllow') ?? '', /non-empty/)
+  assert.match(byPreset.get('badAllow') ?? '', /allow.*deny/)
   assert.match(byPreset.get('runCode') ?? '', /reserved/)
-  assert.match(byPreset.get('notStrings') ?? '', /non-empty/)
+  assert.match(byPreset.get('notStrings') ?? '', /list/)
   assert.equal(byPreset.has('fine'), false)
 
   const { valid } = partitionPolicies({ empty: {}, fine: { deny: ['mcp__*'] } })
   assert.deepEqual(Object.keys(valid), ['fine'])
+})
+
+test('a materialized empty allow list does not mean "keep nothing"', () => {
+  // Schemastery fills a missing `allow` with []; a deny-only policy must keep
+  // working and must restrict by deny only.
+  const expansion = expandPolicy({ allow: [], deny: ['mcp__*'] }, ['mcp__a__x', 'tool-fs'])
+  assert.deepEqual(expansion.filter, { deny: ['mcp__a__x'] })
+  assert.deepEqual(validatePolicies({ p: { allow: [], deny: ['mcp__*'] } }), [])
+  const both = expandPolicy({ allow: [], deny: [] }, ['tool-fs'])
+  assert.equal(both.filter, undefined)
 })
 
 test('normalizeConfig fills defaults and drops malformed entries', () => {

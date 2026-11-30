@@ -134,8 +134,16 @@ export function normalizeConfig(raw         )         {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) continue
       const entry = value                           
       const policy         = {}
-      if (Array.isArray(entry.allow)) policy.allow = entry.allow.filter((item)                 => typeof item === 'string')
-      if (Array.isArray(entry.deny)) policy.deny = entry.deny.filter((item)                 => typeof item === 'string')
+      // Schemastery materializes a missing list as []; an empty list means
+      // "not used", not "match nothing", so it is dropped here.
+      if (Array.isArray(entry.allow)) {
+        const allow = entry.allow.filter((item)                 => typeof item === 'string')
+        if (allow.length > 0) policy.allow = allow
+      }
+      if (Array.isArray(entry.deny)) {
+        const deny = entry.deny.filter((item)                 => typeof item === 'string')
+        if (deny.length > 0) policy.deny = deny
+      }
       policies[preset] = policy
     }
   }
@@ -146,9 +154,9 @@ export function normalizeConfig(raw         )         {
   return { policies, onUnknown }
 }
 
-/** Whether a list is a non-empty array of non-empty strings. */
+/** Whether a value is an array of non-empty strings (possibly empty). */
 function isNameList(value         )                    {
-  return Array.isArray(value) && value.length > 0
+  return Array.isArray(value)
     && value.every(item => typeof item === 'string' && item.trim().length > 0)
 }
 
@@ -166,13 +174,13 @@ export function validatePolicies(policies                        )              
       continue
     }
     if (policy.allow !== undefined && !isNameList(policy.allow)) {
-      problems.push({ preset, message: '`allow` must be a non-empty list of non-empty strings' })
+      problems.push({ preset, message: '`allow` must be a list of non-empty strings' })
     }
     if (policy.deny !== undefined && !isNameList(policy.deny)) {
-      problems.push({ preset, message: '`deny` must be a non-empty list of non-empty strings' })
+      problems.push({ preset, message: '`deny` must be a list of non-empty strings' })
     }
-    if (policy.allow === undefined && policy.deny === undefined) {
-      problems.push({ preset, message: 'a policy must declare `allow` and/or `deny`' })
+    if ((policy.allow?.length ?? 0) === 0 && (policy.deny?.length ?? 0) === 0) {
+      problems.push({ preset, message: 'a policy must declare a non-empty `allow` and/or `deny`' })
     }
     for (const pattern of [...policy.allow ?? [], ...policy.deny ?? []]) {
       if (pattern === RESERVED) {
@@ -222,8 +230,12 @@ function expand(patterns                   , names                   )
  * @returns concrete filter plus unmatched patterns for diagnostics.
  */
 export function expandPolicy(policy        , names                   )            {
-  const allow = policy.allow === undefined ? undefined : expand(policy.allow, names)
-  const deny = policy.deny === undefined ? undefined : expand(policy.deny, names)
+  // A materialized-empty list (Schemastery default) is treated as absent: an
+  // empty `allow` must not read as "keep nothing".
+  const allowPatterns = policy.allow !== undefined && policy.allow.length > 0 ? policy.allow : undefined
+  const denyPatterns = policy.deny !== undefined && policy.deny.length > 0 ? policy.deny : undefined
+  const allow = allowPatterns === undefined ? undefined : expand(allowPatterns, names)
+  const deny = denyPatterns === undefined ? undefined : expand(denyPatterns, names)
   const filter             = {}
   if (allow !== undefined) filter.allow = allow.matched
   if (deny !== undefined && deny.matched.length > 0) filter.deny = deny.matched
