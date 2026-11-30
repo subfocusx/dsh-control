@@ -164,7 +164,7 @@ node src/cli.ts rollback --to /tmp/wl-copy/backups/cordis.patch.yml.bak-dshcontr
 deny             = каталог-кандидат \ allow
 ```
 
-Состав `office*` берётся из `assets/` пакета `@deepseek-ai/dsh-skill-office`, если пакет резолвится; иначе — известный список `office, office-docx, office-pptx, office-xlsx`, и отчёт помечает источник как `assumed`.
+Состав `office*` берётся из `assets/` установленного пакета `@deepseek-ai/dsh-skill-office` — по `$DSH_HOME`, `$HOME`, дереву движка и `$DSH_INSTALL_DIR` (пробой `<root>/node_modules/...` и обычным резолвом модуля). Пакет ничего не импортирует, поэтому состав читается даже при неудовлетворённых peer-зависимостях; имена — каталоги `assets/*/SKILL.md` (имя из frontmatter, если он валиден). Такой источник отчёт печатает как `package`, а если набор отличается от известного `office, office-docx, office-pptx, office-xlsx` — использует пакетный и пишет предупреждение в `notes`. Если пакет не найден или у него нет `assets/`, берётся известный список, источник помечается `assumed`, а `notes` называют причину.
 
 ```bash
 cp -a ~/.dsh/profiles/web /tmp/mask-copy

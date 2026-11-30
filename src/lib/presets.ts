@@ -178,40 +178,125 @@ export function detectOfficeProvider(
   });
   if (rowId === null) return { rowId: null, skills: [], origin: 'absent' };
 
-  const assets = resolveOfficeAssets(env, profile, enginePath);
-  if (assets !== null) {
-    try {
-      const skills = fs
-        .readdirSync(assets, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(assets, entry.name, 'SKILL.md')))
-        .map((entry) => entry.name)
-        .sort((left, right) => left.localeCompare(right));
-      if (skills.length > 0) return { rowId, skills, origin: 'package-assets' };
-    } catch {
-      // Fall through to the known set below.
-    }
+  const pkg = resolveOfficePackage(env, profile, enginePath);
+  if (pkg !== null && pkg.assets !== null) {
+    const skills = officePackageSkills(pkg.assets);
+    if (skills.length > 0) return { rowId, skills, origin: 'package-assets' };
   }
   return { rowId, skills: [...OFFICE_SKILL_FALLBACK], origin: 'known-set' };
 }
 
-/** Absolute `assets/` directory of the office provider package, or null. */
-export function resolveOfficeAssets(env: Env, profile?: string, enginePath: string | null = null): string | null {
-  const searchRoots: string[] = [];
-  if (profile !== undefined) searchRoots.push(resolveProfileDir(profile, env));
-  searchRoots.push(resolveDshHome(env), homeDir(env));
+/** An office provider package found on this machine. */
+export type OfficePackage = {
+  /** Absolute package root (real path). */
+  root: string;
+  /** Absolute `assets/` directory inside the package, or null when it has none. */
+  assets: string | null;
+};
+
+/** Directories a package is looked up from, most specific first. */
+function packageSearchRoots(env: Env, profile?: string, enginePath: string | null = null): string[] {
+  const roots: string[] = [];
+  if (profile !== undefined) roots.push(resolveProfileDir(profile, env));
+  roots.push(resolveDshHome(env), homeDir(env));
   const engine = enginePath ?? env.DSH_CONTROL_ENGINE?.trim();
-  if (engine !== undefined && engine !== null && engine.length > 0) searchRoots.push(path.dirname(engine));
-  for (const root of searchRoots) {
+  if (engine !== undefined && engine !== null && engine.length > 0) roots.push(path.dirname(engine));
+  // `DSH_INSTALL_DIR` points at the installed `@deepseek-ai/dsh` package; Node's
+  // `node_modules` lookup from there reaches the bundled skill packages.
+  const install = env.DSH_INSTALL_DIR?.trim();
+  if (install !== undefined && install.length > 0) roots.push(install);
+  return [...new Set(roots)];
+}
+
+/** Read a package root; null when the directory carries no `package.json`. */
+function readPackageRoot(dir: string): OfficePackage | null {
+  try {
+    const root = fs.realpathSync(dir);
+    if (!fs.existsSync(path.join(root, 'package.json'))) return null;
+    const assets = path.join(root, 'assets');
+    return { root, assets: fs.existsSync(assets) ? assets : null };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Locate the installed office provider package.
+ *
+ * Two independent routes, in this order per search root: a plain
+ * `<root>/node_modules/<package>` probe, then Node's own module resolution
+ * (`createRequire` → `resolve`), which walks up `node_modules` from the root.
+ * Nothing is imported, so a package with unmet peer dependencies still resolves.
+ */
+export function resolveOfficePackage(
+  env: Env,
+  profile?: string,
+  enginePath: string | null = null,
+): OfficePackage | null {
+  for (const root of packageSearchRoots(env, profile, enginePath)) {
+    const direct = readPackageRoot(path.join(root, 'node_modules', OFFICE_PROVIDER));
+    if (direct !== null) return direct;
     try {
       const require = createRequire(path.join(root, 'noop.js'));
-      const manifest = require.resolve(`${OFFICE_PROVIDER}/package.json`);
-      const assets = path.join(path.dirname(manifest), 'assets');
-      if (fs.existsSync(assets)) return assets;
+      const found = readPackageRoot(path.dirname(require.resolve(`${OFFICE_PROVIDER}/package.json`)));
+      if (found !== null) return found;
     } catch {
       // Try the next root.
     }
   }
   return null;
+}
+
+/** First `name:` of a `SKILL.md` YAML frontmatter, when it is a valid skill name. */
+function skillNameFromFrontmatter(file: string, fallback: string): string {
+  try {
+    const raw = fs.readFileSync(file, 'utf8');
+    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(raw);
+    const declared = frontmatter?.[1] === undefined
+      ? undefined
+      : /^name:[ \t]*['"]?([^'"\r\n]+?)['"]?[ \t]*$/mu.exec(frontmatter[1])?.[1]?.trim();
+    return declared !== undefined && declared.length > 0 ? declared : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Skill names a package publishes through its `assets/` directory.
+ *
+ * The office package ships no separate skill manifest: its catalog is exactly
+ * `assets/<name>/SKILL.md` (the package's own `apply()` reads those files). The
+ * name is taken from the frontmatter when it is present and valid, so a renamed
+ * folder cannot smuggle a non-kebab-case name in.
+ */
+export function officePackageSkills(assetsDir: string): string[] {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(assetsDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const names: string[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const file = path.join(assetsDir, entry.name, 'SKILL.md');
+    if (!fs.existsSync(file)) continue;
+    const name = skillNameFromFrontmatter(file, entry.name);
+    if (/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) names.push(name);
+  }
+  return [...new Set(names)].sort((left, right) => left.localeCompare(right));
+}
+
+/** Absolute `assets/` directory of the office provider package, or null. */
+export function resolveOfficeAssets(env: Env, profile?: string, enginePath: string | null = null): string | null {
+  return resolveOfficePackage(env, profile, enginePath)?.assets ?? null;
+}
+
+/** True when two skill-name sets carry the same names. */
+export function sameSkillSet(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const set = new Set(left);
+  return right.every((name) => set.has(name));
 }
 
 type SpawnTarget = {
@@ -468,6 +553,16 @@ function assembleSkills(
     notes.push(
       `office-скиллы приходят от Host-провайдера ${OFFICE_PROVIDER} (${context.office.origin}), с диска не сканируются`,
     );
+    if (
+      context.office.origin === 'package-assets' &&
+      !sameSkillSet(context.office.skills, OFFICE_SKILL_FALLBACK)
+    ) {
+      notes.push(
+        `пакет ${OFFICE_PROVIDER} публикует другой набор office-скиллов, чем известный список: ` +
+          `[${context.office.skills.join(', ')}] вместо [${OFFICE_SKILL_FALLBACK.join(', ')}]; ` +
+          'использован пакетный набор',
+      );
+    }
   }
 
   if (!declaration.hasToolSkillRow) {

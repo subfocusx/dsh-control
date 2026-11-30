@@ -125,7 +125,11 @@ function printPlanBody(plan: MaskPlan, apply: boolean): void {
       `(preset-pool ${String(counts['preset-pool'])}, user-dsh ${String(counts['user-dsh'])}, ` +
       `user-agents ${String(counts['user-agents'])}, host-office ${String(counts['host-office'])})`,
   );
-  writeOut(`office       ${plan.officeOrigin === 'assumed' ? 'assumed (известный список)' : 'package-assets'}`);
+  writeOut(
+    `office       ${
+      plan.officeOrigin === 'assumed' ? 'assumed (известный список)' : 'package (из установленного пакета)'
+    }`,
+  );
   writeOut(
     `allow        ${String(plan.allow.length)}${plan.allow.length === 0 ? ' (скрыть всё, --allow-none)' : `: ${plan.allow.join(', ')}`}`,
   );

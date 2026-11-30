@@ -161,8 +161,112 @@ test('office names fall back to the known list and are marked assumed', () => {
     const office = officeSkillCatalog({ env: { HOME: emptyHome, DSH_HOME: emptyHome }, profile: 'web' });
     assert.equal(office.origin, 'assumed');
     assert.deepEqual(office.names, [...OFFICE]);
+    assert.match(String(office.reason), /не найден/);
   } finally {
     fs.rmSync(emptyHome, { recursive: true, force: true });
+  }
+});
+
+/**
+ * A stand-in for `@deepseek-ai/dsh-skill-office` installed under `<root>/node_modules`:
+ * a `package.json` and one `assets/<name>/SKILL.md` per skill, as the real package ships.
+ */
+function installOfficePackage(root: string, names: string[], options: { withAssets?: boolean } = {}): string {
+  const pkgRoot = path.join(root, 'node_modules', '@deepseek-ai', 'dsh-skill-office');
+  fs.mkdirSync(pkgRoot, { recursive: true });
+  fs.writeFileSync(
+    path.join(pkgRoot, 'package.json'),
+    JSON.stringify({ name: '@deepseek-ai/dsh-skill-office', version: '0.0.0-fixture' }, null, 2),
+    'utf8',
+  );
+  if (options.withAssets === false) return pkgRoot;
+  for (const name of names) {
+    const dir = path.join(pkgRoot, 'assets', name);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), `---\nname: ${name}\ndescription: fixture skill\n---\n\nbody\n`, 'utf8');
+  }
+  return pkgRoot;
+}
+
+test('office names are read from the installed package, not from the known list', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mask-office-pkg-'));
+  try {
+    installOfficePackage(root, [...OFFICE, 'office-pdf']);
+    const env = { HOME: root, DSH_HOME: path.join(root, '.dsh') };
+    const office = officeSkillCatalog({ env, profile: 'web' });
+    assert.equal(office.origin, 'package');
+    assert.equal(office.reason, null);
+    assert.deepEqual(office.names, ['office', 'office-docx', 'office-pdf', 'office-pptx', 'office-xlsx']);
+
+    const catalog = buildCandidateCatalog({
+      poolDirs: [],
+      env,
+      profileDir: root,
+      includeDefaultRoots: false,
+      office,
+    });
+    const names = catalog.candidates.map((candidate) => candidate.name);
+    assert.ok(names.includes('office-pdf'));
+    assert.equal(catalog.candidates.find((candidate) => candidate.name === 'office-pdf')?.origin, 'scanned');
+    // A package set that differs from the known list is used as-is and stated.
+    assert.ok(catalog.notes.some((note) => note.includes('другой набор office-скиллов')));
+    assert.ok(catalog.notes.some((note) => note.includes('office-pdf')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a package with the known skill set resolves as package, with no mismatch warning', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mask-office-same-'));
+  try {
+    installOfficePackage(root, [...OFFICE]);
+    const env = { HOME: root, DSH_HOME: path.join(root, '.dsh') };
+    const office = officeSkillCatalog({ env, profile: 'web' });
+    assert.equal(office.origin, 'package');
+    assert.deepEqual(office.names, [...OFFICE]);
+    const catalog = buildCandidateCatalog({
+      poolDirs: [],
+      env,
+      profileDir: root,
+      includeDefaultRoots: false,
+      office,
+    });
+    assert.ok(!catalog.notes.some((note) => note.includes('другой набор office-скиллов')));
+    assert.equal(catalog.candidates.filter((candidate) => candidate.source === 'host-office').length, 4);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a package without assets/ falls back to the known list and says why', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mask-office-noassets-'));
+  try {
+    installOfficePackage(root, [], { withAssets: false });
+    const office = officeSkillCatalog({ env: { HOME: root, DSH_HOME: path.join(root, '.dsh') }, profile: 'web' });
+    assert.equal(office.origin, 'assumed');
+    assert.deepEqual(office.names, [...OFFICE]);
+    assert.match(String(office.reason), /assets/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('an installed engine (DSH_INSTALL_DIR) is searched for the office package', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mask-office-install-'));
+  try {
+    // The package sits beside the installed engine, exactly like a real install.
+    const install = path.join(root, 'node_modules', '@deepseek-ai', 'dsh');
+    installOfficePackage(root, [...OFFICE]);
+    fs.mkdirSync(install, { recursive: true });
+    fs.writeFileSync(path.join(install, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh' }), 'utf8');
+    const office = officeSkillCatalog({
+      env: { HOME: path.join(root, 'empty-home'), DSH_HOME: path.join(root, 'empty-home'), DSH_INSTALL_DIR: install },
+      profile: 'web',
+    });
+    assert.equal(office.origin, 'package');
+    assert.deepEqual(office.names, [...OFFICE]);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
   }
 });
 

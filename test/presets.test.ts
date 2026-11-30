@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -196,4 +197,35 @@ test('the office provider row is detected and its skills stay host-provided', ()
   assert.equal(worker.skills.hostProvided.length, 4);
   assert.equal(worker.skills.sourceCounts[`host:${OFFICE_PROVIDER}`], 4);
   assert.ok(worker.notes.some((note) => note.includes('Host-провайдера')));
+});
+
+test('office skill names come from the installed package when it is present', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'presets-office-'));
+  try {
+    const pkgRoot = path.join(root, 'node_modules', '@deepseek-ai', 'dsh-skill-office');
+    for (const name of ['office', 'office-docx', 'office-pptx', 'office-xlsx', 'office-pdf']) {
+      fs.mkdirSync(path.join(pkgRoot, 'assets', name), { recursive: true });
+      fs.writeFileSync(
+        path.join(pkgRoot, 'assets', name, 'SKILL.md'),
+        `---\nname: ${name}\ndescription: fixture skill\n---\n\nbody\n`,
+        'utf8',
+      );
+    }
+    fs.writeFileSync(path.join(pkgRoot, 'package.json'), JSON.stringify({ name: OFFICE_PROVIDER }), 'utf8');
+    const env = { HOME: root, DSH_HOME: path.join(root, '.dsh'), DSH_AGENTS_HOME: path.join(root, '.agents') };
+    const tree = [
+      { id: 'skill-office', name: OFFICE_PROVIDER },
+      ...loadTree('tree-preset-pool.yml'),
+    ] as Row[];
+    const office = detectOfficeProvider(tree, env, 'web', null);
+    assert.equal(office.origin, 'package-assets');
+    assert.deepEqual(office.skills, ['office', 'office-docx', 'office-pdf', 'office-pptx', 'office-xlsx']);
+
+    const { presets } = buildPresetReports(tree, { managedPresetIds: ['worker'], env, profile: 'web', enginePath: null });
+    // The package set wins, and the difference from the known list is stated.
+    assert.deepEqual(presets[0]?.skills.hostProvided, office.skills);
+    assert.ok(presets[0]?.notes.some((note) => note.includes('другой набор office-скиллов')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });

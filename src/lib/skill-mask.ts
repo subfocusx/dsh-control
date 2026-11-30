@@ -25,7 +25,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { homeDir, resolveAgentsHome, resolveDshHome, type Env } from './paths.ts';
-import { OFFICE_SKILL_FALLBACK, resolveOfficeAssets } from './presets.ts';
+import {
+  OFFICE_PROVIDER,
+  OFFICE_SKILL_FALLBACK,
+  officePackageSkills,
+  resolveOfficePackage,
+  sameSkillSet,
+} from './presets.ts';
 import { SKILL_NAME, scanSkillRoot, type ScannedSkill } from './skills-scan.ts';
 import { isJsExpr, parseCordisYaml } from './yaml.ts';
 
@@ -128,11 +134,15 @@ export function resolvePoolDir(dir: string, options: { profileDir: string; env: 
   return path.resolve(options.profileDir, value);
 }
 
-/** Host-provider skill names: the package's `assets/` when it resolves, else the known set. */
+/** Host-provider skill names: read from the installed package, else the known set. */
 export type OfficeCatalog = {
   names: string[];
-  origin: 'package-assets' | 'assumed';
+  /** `package` = read from the installed package, `assumed` = known list only. */
+  origin: 'package' | 'assumed';
+  /** `assets/` directory the names came from, or null when the package was not found. */
   assets: string | null;
+  /** Why the package did not provide the list; null when it did. */
+  reason: string | null;
 };
 
 export function officeSkillCatalog(options: {
@@ -140,21 +150,69 @@ export function officeSkillCatalog(options: {
   profile: string;
   enginePath?: string | null;
 }): OfficeCatalog {
-  const assets = resolveOfficeAssets(options.env, options.profile, options.enginePath ?? null);
-  if (assets !== null) {
-    try {
-      const names = fs
-        .readdirSync(assets, { withFileTypes: true })
-        .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(assets, entry.name, MASK_STUB_FILENAME)))
-        .map((entry) => entry.name)
-        .filter((name) => SKILL_NAME.test(name))
-        .sort((left, right) => left.localeCompare(right));
-      if (names.length > 0) return { names, origin: 'package-assets', assets };
-    } catch {
-      // Fall through to the known set.
-    }
+  const pkg = resolveOfficePackage(options.env, options.profile, options.enginePath ?? null);
+  if (pkg === null) {
+    return {
+      names: [...OFFICE_SKILL_FALLBACK],
+      origin: 'assumed',
+      assets: null,
+      reason: `пакет ${OFFICE_PROVIDER} не найден ни в $DSH_HOME, ни в $HOME, ни в дереве установленного движка`,
+    };
   }
-  return { names: [...OFFICE_SKILL_FALLBACK], origin: 'assumed', assets };
+  if (pkg.assets === null) {
+    return {
+      names: [...OFFICE_SKILL_FALLBACK],
+      origin: 'assumed',
+      assets: null,
+      reason: `в пакете ${OFFICE_PROVIDER} (${pkg.root}) нет каталога assets/`,
+    };
+  }
+  const names = officePackageSkills(pkg.assets);
+  if (names.length === 0) {
+    return {
+      names: [...OFFICE_SKILL_FALLBACK],
+      origin: 'assumed',
+      assets: pkg.assets,
+      reason: `в ${pkg.assets} нет ни одного каталога со SKILL.md`,
+    };
+  }
+  return { names, origin: 'package', assets: pkg.assets, reason: null };
+}
+
+/** Office names as the catalogue consumes them (a subset of {@link OfficeCatalog}). */
+export type OfficeCatalogInput = {
+  names: string[];
+  origin: 'package' | 'assumed';
+  assets?: string | null;
+  reason?: string | null;
+};
+
+/**
+ * Notes describing where the office names came from.
+ *
+ * A package that publishes a different set than the known list is used as-is and
+ * the difference is stated, so a stale known list never silently wins.
+ */
+function officeNotes(office: OfficeCatalogInput): string[] {
+  if (office.origin === 'package') {
+    const notes = [
+      `состав host-провайдера office прочитан из пакета ${OFFICE_PROVIDER}` +
+        `${office.assets === undefined || office.assets === null ? '' : ` (${office.assets})`}: ${office.names.join(', ')}`,
+    ];
+    if (!sameSkillSet(office.names, OFFICE_SKILL_FALLBACK)) {
+      notes.push(
+        `внимание: пакет ${OFFICE_PROVIDER} публикует другой набор office-скиллов, чем известный список: ` +
+          `[${office.names.join(', ')}] вместо [${OFFICE_SKILL_FALLBACK.join(', ')}]; ` +
+          'использован пакетный набор',
+      );
+    }
+    return notes;
+  }
+  const reason = office.reason === undefined || office.reason === null ? 'причина не установлена' : office.reason;
+  return [
+    `состав host-провайдера office не выведен из пакета (${reason}): взят известный список ` +
+      `(${OFFICE_SKILL_FALLBACK.join(', ')}), источник помечен как assumed`,
+  ];
 }
 
 function addCandidate(
@@ -182,7 +240,7 @@ export function buildCandidateCatalog(options: {
   env: Env;
   profileDir: string;
   includeDefaultRoots: boolean;
-  office: { names: string[]; origin: 'package-assets' | 'assumed' };
+  office: OfficeCatalogInput;
 }): CandidateCatalog {
   const notes: string[] = [];
   const roots: CandidateRoot[] = [];
@@ -223,12 +281,7 @@ export function buildCandidateCatalog(options: {
   for (const name of options.office.names) {
     addCandidate(index, { name, file: null }, 'host-office', options.office.origin === 'assumed' ? 'assumed' : 'scanned');
   }
-  notes.push(
-    options.office.origin === 'package-assets'
-      ? 'состав host-провайдера office прочитан из assets пакета @deepseek-ai/dsh-skill-office'
-      : 'состав host-провайдера office не выведен из дерева: взят известный список ' +
-        `(${OFFICE_SKILL_FALLBACK.join(', ')}), источник помечен как assumed`,
-  );
+  notes.push(...officeNotes(options.office));
 
   const candidates = [...index.values()].sort((left, right) => left.name.localeCompare(right.name));
   return { candidates, roots, notes };
@@ -382,7 +435,7 @@ export type MaskPlan = {
   /** Dir entries that belong to *this* preset's masks and are replaced. */
   replacedDirs: string[];
   skillFilesystemRow: 'present' | 'absent';
-  officeOrigin: 'package-assets' | 'assumed';
+  officeOrigin: 'package' | 'assumed';
   notes: string[];
   counts: { create: number; update: number; unchanged: number; remove: number };
 };
@@ -441,7 +494,7 @@ export function planMasks(options: {
   roots: CandidateRoot[];
   currentDirs: string[] | null;
   skillFilesystemRow: 'present' | 'absent';
-  officeOrigin: 'package-assets' | 'assumed';
+  officeOrigin: 'package' | 'assumed';
   env: Env;
   notes?: string[];
 }): MaskPlan {
