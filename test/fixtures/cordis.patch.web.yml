@@ -1,0 +1,202 @@
+# СИНТЕТИЧЕСКАЯ фикстура профильного патча (не копия живого файла).
+# Она воспроизводит только форму живого cordis.patch.yml: комментарии (в том
+# числе русские), пустые строки, вставки insert, группу cordis:group с isolate,
+# !!js-выражение, карту servers у mcp-manager и три пресета.
+# Никаких идентификаторов аккаунтов, путей к credentials и секретов здесь нет.
+
+# Модель новой сессии: провайдер задан здесь, ключ живёт в credential store.
+- id: agent-default-model
+  config:
+    provider: synthetic-provider
+    model: synthetic-model
+    reasoningEffort: high
+
+# MCP-менеджер: карта серверов, значения env — заглушки.
+- id: mcp-manager
+  config:
+    servers:
+      demo-server:
+        transport: stdio
+        command: node
+        args:
+          - --experimental-strip-types
+          - /synthetic/mcp/demo/server.ts
+        env:
+          DEMO_TOKEN: "synthetic-not-a-secret"
+          DEMO_READ_ONLY: "true"
+
+# Долгая жизнь cookie: значение вычисляется движком в рантайме.
+- id: connection
+  config:
+    cookieMaxAgeDays: 3650
+    trustedHosts: !!js ctx.webStartup.trustedHosts
+
+# Роли команды. researcher не умеет писать в файлы, coder умеет — и только это.
+- insert:
+    - id: preset-researcher
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: researcher
+        name: Researcher
+        description: Разведка и сбор фактов. Читает файлы и веб, ничего не меняет.
+        order: 10
+        # Неизвестное write-layer'у поле: должно пережить любую операцию.
+        legacyResearchFlag: true
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                Ты researcher — исполнитель в команде шефа. Ты ищешь, читаешь и
+                сверяешь факты и возвращаешь короткий отчёт с путями и
+                источниками.
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              customSkillDirs:
+                # Пул исследователя: каталог задаётся вручную.
+                - /synthetic/skill-pools/researcher
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              readImage: false
+              write: false
+              edit: false
+              applyPatch: false
+              readLimit: 500
+              readMaxBytes: 16384
+              # Неизвестное поле конфигурации строки.
+              futureFsFlag: keep-me
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+              searchMaxResults: 5
+              searchSummaryMaxChars: 400
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+                config:
+                  thresholdRatio: 0.24
+                  retainTokens: 60000
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # Coder: единственный пресет с правом записи в файлы.
+    - id: preset-coder
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: coder
+        name: Coder
+        description: Правки кода в выданной зоне и честный прогон проверок.
+        order: 11
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                Ты coder — исполнитель в команде шефа. Ты правишь код строго в
+                выданной зоне и возвращаешь дифф с настоящим выводом команд.
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              customSkillDirs:
+                - /synthetic/skill-pools/coder
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              write: true
+              edit: true
+              applyPatch: true
+              readLimit: 500
+              readMaxBytes: 16384
+
+# Шеф: координатор без права записи. Роль ребёнка привязана к инструменту.
+- insert:
+    - id: preset-chief
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: chief
+        name: Chief
+        description: Координатор проекта. Планирует, делегирует и сводит результат.
+        order: 0
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: >-
+                Ты шеф проекта. Ты не исполнитель: планируешь и распределяешь
+                работу, а правки делает coder.
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              includeDefaultRoots: false
+              customSkillDirs:
+                - /synthetic/skill-pools/chief
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              read: true
+              write: false
+              edit: false
+          - id: delegation
+            name: cordis:group
+            group: true
+            config:
+              - id: tool-researcher
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: researcher
+                  agentPreset: researcher
+                  agentOptions:
+                    provider: synthetic-provider
+                    model: synthetic-model
+                    reasoningEffort: low
+              - id: tool-coder
+                name: '@deepseek-ai/dsh-tool-subagent'
+                config:
+                  provider: spawn
+                  toolName: coder
+                  agentPreset: coder
+                  agentOptions:
+                    provider: synthetic-provider
+                    model: synthetic-model
+                    reasoningEffort: low
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+                config:
+                  thresholdRatio: 0.24
+
+# Новые сессии стартуют шефом: selectedDefault перекрывает deployment default.
+- id: agent-preset-registry
+  config:
+    default: chief
+    selectedDefault: chief

@@ -250,3 +250,28 @@ test('the mini dump keeps !!js expressions as markers', () => {
     fs.rmSync(home.root, { recursive: true, force: true });
   }
 });
+
+test('composeProfile composes a profile copy with candidate patch text, without writing', () => {
+  const home = makeDshHome();
+  const profileDir = path.join(home.root, 'profiles', 'web');
+  const patchPath = path.join(profileDir, 'cordis.patch.yml');
+  const before = fs.readFileSync(patchPath, 'utf8');
+  const candidate = '- id: agent-preset-registry\n  config:\n    default: candidate\n';
+  try {
+    const result = composeProfile({
+      profile: 'web',
+      env: home.env,
+      enginePath: null,
+      profileDir,
+      patchText: candidate,
+    });
+    assert.equal(result.source, 'profile-only');
+    assert.equal(result.layers.profile, patchPath);
+    const registry = result.tree.find((row) => row.id === 'agent-preset-registry');
+    assert.deepEqual(registry?.config, { default: 'candidate' });
+    // The source file was only read, never replaced by the candidate.
+    assert.equal(fs.readFileSync(patchPath, 'utf8'), before);
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
