@@ -142,7 +142,7 @@ test('available deletes the key and says so when policies becomes empty', () => 
   assert.deepEqual(plan.denyBefore, ['$mcp']);
   assert.equal(plan.denyAfter, null);
   assert.equal(plan.ops[0]?.op, 'removeConfigKey');
-  assert.match(plan.notes.join('\n'), /policies после удаления пуст/);
+  assert.match(plan.warnings.join('\n'), /policies после удаления пуст/);
 });
 
 test('an unknown preset and a missing policy row are readable errors', () => {
@@ -244,7 +244,7 @@ test('a copy is required: the live profile is refused without --i-know', () => {
   }
 });
 
-test('json plan reports readOnly=false, because the command can write', () => {
+test('json plan says readOnly=true: a plan writes nothing', () => {
   const home = makeHome();
   try {
     const run = capture(() =>
@@ -252,16 +252,17 @@ test('json plan reports readOnly=false, because the command can write', () => {
     );
     assert.equal(run.code, 0, run.err);
     const report = JSON.parse(run.out) as {
-      meta: { readOnly: boolean; dryRun: boolean };
-      changed: boolean;
-      denyAfter: string[];
-      others: { preset: string; same: boolean }[];
+      readOnly: boolean;
+      idempotent: boolean;
+      diff: string | null;
+      target: { action: string; denyAfter: string[]; others: { preset: string; same: boolean }[] };
     };
-    assert.equal(report.meta.readOnly, false);
-    assert.equal(report.meta.dryRun, true);
-    assert.equal(report.changed, true);
-    assert.deepEqual(report.denyAfter, ['$mcp']);
-    assert.equal(report.others.every((entry) => entry.same), true);
+    assert.equal(report.readOnly, true, 'the plan document writes nothing');
+    assert.equal(report.idempotent, false);
+    assert.equal(report.target.action, 'mcp-hidden');
+    assert.deepEqual((report.target.denyAfter as string[]), ['$mcp']);
+    assert.equal((report.target.others as { same: boolean }[]).every((entry) => entry.same), true);
+    assert.equal(typeof report.diff, 'string');
   } finally {
     fs.rmSync(home.root, { recursive: true, force: true });
   }

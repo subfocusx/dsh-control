@@ -165,7 +165,10 @@ export type CatalogPlan = {
   removed: string[];
   ops: WriteOp[];
   changed: boolean;
+  /** Informational lines. */
   notes: string[];
+  /** Lines the reader must see: something is replaced or ignored. */
+  warnings: string[];
 };
 
 /** Shared preconditions: the preset exists, is unambiguous, and has no `!!js` dirs. */
@@ -210,6 +213,7 @@ export function planSkillCatalog(options: {
   const { patchText, preset, profileDir, env } = options;
   const { dirs, maskDir, resolved } = presetDirs(patchText, preset, profileDir, env);
   const notes: string[] = [];
+  const warnings: string[] = [];
   const writable = options.writable ?? writableRoots({ profileDir, env, live: true });
   const entries = dirEntries({ dirs, preset, profileDir, env, writable });
 
@@ -222,12 +226,12 @@ export function planSkillCatalog(options: {
     );
   }
   if (maskIndex === -1 && dirs.length > 0) {
-    notes.push(
+    warnings.push(
       `каталога масок для этого профиля (${path.resolve(maskDir)}) нет в customSkillDirs: ` +
         'маски скиллов пресета сейчас не действуют',
     );
   } else if (maskIndex >= 0 && entries[maskIndex] !== undefined && !entries[maskIndex]?.writable) {
-    notes.push(`каталог масок ${entries[maskIndex]?.abs ?? ''} принадлежит другому профилю: только чтение`);
+    warnings.push(`каталог масок ${entries[maskIndex]?.abs ?? ''} принадлежит другому профилю: только чтение`);
   }
 
   const target = new Set(resolved);
@@ -307,6 +311,7 @@ export function planSkillCatalog(options: {
     ops: changed ? [{ op: 'setPresetSkillDirs', preset, dirs: nextDirs }] : [],
     changed,
     notes,
+    warnings,
   };
 }
 
@@ -348,6 +353,7 @@ export type GrantPlan = {
   steps: FileStep[];
   changed: boolean;
   notes: string[];
+  warnings: string[];
 };
 
 export type RevokePlan = {
@@ -365,6 +371,7 @@ export type RevokePlan = {
   steps: FileStep[];
   changed: boolean;
   notes: string[];
+  warnings: string[];
 };
 
 export type SkillPlan = GrantPlan | RevokePlan;
@@ -465,25 +472,26 @@ function poolPlan(options: {
   dirs: string[];
   preset: string;
   fallbackPool: string;
-}): { pool: string; nextDirs: string[]; changed: boolean; notes: string[] } {
+}): { pool: string; nextDirs: string[]; changed: boolean; notes: string[]; warnings: string[] } {
   const notes: string[] = [];
+  const warnings: string[] = [];
   const poolEntry = options.entries.find((entry) => !entry.isMask && entry.writable);
   if (poolEntry !== undefined) {
-    return { pool: poolEntry.abs, nextDirs: options.dirs, changed: false, notes };
+    return { pool: poolEntry.abs, nextDirs: options.dirs, changed: false, notes, warnings };
   }
   const foreign = options.entries.findIndex((entry) => !entry.isMask);
   if (foreign >= 0) {
     const nextDirs = [...options.dirs];
     nextDirs[foreign] = options.fallbackPool;
-    notes.push(
+    warnings.push(
       `пул ${options.entries[foreign]?.abs ?? ''} объявлен вне цели правки: entry заменяется на ${options.fallbackPool}`,
     );
-    return { pool: options.fallbackPool, nextDirs, changed: true, notes };
+    return { pool: options.fallbackPool, nextDirs, changed: true, notes, warnings };
   }
   const maskEntry = options.entries.find((entry) => entry.isMask);
   const nextDirs = maskEntry === undefined ? [options.fallbackPool] : [options.dirs[0] as string, options.fallbackPool];
-  notes.push(`каталог пула ${options.fallbackPool} добавляется в customSkillDirs (его там не было)`);
-  return { pool: options.fallbackPool, nextDirs, changed: true, notes };
+  warnings.push(`каталог пула ${options.fallbackPool} добавляется в customSkillDirs (его там не было)`);
+  return { pool: options.fallbackPool, nextDirs, changed: true, notes, warnings };
 }
 
 /** Plan `skills grant`. */
@@ -532,6 +540,7 @@ export function planSkillGrant(options: {
   const stubDir = path.join(path.resolve(maskDir), skill);
   const masked = isFile(path.join(stubDir, MASK_STUB_FILENAME));
   const notes = [...pool.notes];
+  const warnings = [...pool.warnings];
 
   const steps: FileStep[] = [];
   if (!isDirectory(pool.pool)) steps.push({ kind: 'mkdir', path: pool.pool });
@@ -543,7 +552,7 @@ export function planSkillGrant(options: {
       recursive: true,
       content: [{ path: stubFile, content: fs.readFileSync(stubFile, 'utf8') }],
     });
-    notes.push(`заглушка ${stubDir} снимается: скилл снова виден пресету`);
+    warnings.push(`заглушка ${stubDir} снимается: скилл снова виден пресету`);
   }
   if (!targetExists) {
     steps.push(
@@ -575,6 +584,7 @@ export function planSkillGrant(options: {
     steps: changed ? steps : [],
     changed,
     notes,
+    warnings,
   };
 }
 
@@ -597,13 +607,14 @@ export function planSkillRevoke(options: {
   });
   const entries = dirEntries({ dirs, preset: options.preset, profileDir: options.profileDir, env: options.env, writable });
   const notes: string[] = [];
+  const warnings: string[] = [];
   const stubPath = maskStubPath(options.profileDir, options.preset, skill);
   const expected = renderMaskStub(skill);
   let stubExists = false;
   if (isFile(stubPath)) {
     const current = fs.readFileSync(stubPath, 'utf8');
     stubExists = current === expected;
-    if (!stubExists) notes.push(`заглушка ${stubPath} есть, но отличается от эталонной: она будет перезаписана`);
+    if (!stubExists) warnings.push(`заглушка ${stubPath} есть, но отличается от эталонной: она будет перезаписана`);
   }
 
   const maskAbs = path.resolve(maskDir);
@@ -613,19 +624,19 @@ export function planSkillRevoke(options: {
   if (maskIndex === -1) {
     nextDirs = [maskDir, ...dirs];
     dirsChanged = true;
-    notes.push(`каталог масок ${maskAbs} добавляется первым в customSkillDirs`);
+    warnings.push(`каталог масок ${maskAbs} добавляется первым в customSkillDirs`);
   } else if (maskIndex > 0) {
     const kept = dirs.filter((_, index) => index !== maskIndex);
     nextDirs = [dirs[maskIndex] as string, ...kept];
     dirsChanged = true;
-    notes.push('каталог масок переставляется первым: порядок каталогов решает');
+    warnings.push('каталог масок переставляется первым: порядок каталогов решает');
   }
   if (maskIndex >= 0 && entries[maskIndex] !== undefined) {
     const entry = entries[maskIndex];
     if (entry.abs !== maskAbs) {
       nextDirs = nextDirs.map((dir, index) => (index === 0 ? maskDir : dir));
       dirsChanged = true;
-      notes.push(
+      warnings.push(
         `каталог масок в списке указывает на другой профиль (${entry.abs}): ` +
           `entry заменяется на ${maskAbs}, заглушка пишется в эту копию`,
       );
@@ -666,6 +677,7 @@ export function planSkillRevoke(options: {
     steps: changed ? steps : [],
     changed,
     notes,
+    warnings,
   };
 }
 

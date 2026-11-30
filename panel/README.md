@@ -80,6 +80,36 @@ ctx.get('connection').rpc.call('/api', 'dshControl/overview', { args: {} })
 на «Загрузка…»: это проверяет `test/client-state.test.ts` на промис, который
 не резолвится.
 
+## План изменений: `dshControl/plan`
+
+Второй Remote-метод панели — и единственный, который может писать в конфигурацию,
+поэтому он устроен как отдельный, узкий путь:
+
+```js
+connection.rpc.call('/api', 'dshControl/plan', {
+  args: { preset: 'chief', action: 'mcp-hidden', value: '' }
+})
+// → { ok: true, value: <план> }  |  { ok: false, error: { code, message, command?, stderr? } }
+```
+
+* `action` — только `mcp-hidden`, `mcp-available`, `skill-grant`, `skill-revoke`,
+  `skill-catalog`; белый список живёт в `src/cli-bridge.ts` (таблица `PLAN_ACTIONS`),
+  клиент не собирает argv и не может подсунуть свой;
+* `value` — имя скилла, каталог или пустая строка; проверяет его CLI, а не страница:
+  неизвестный скилл приходит как ошибка плана (`cli-exit` + stderr), а не как догадка;
+* любой write-флаг (`--apply`, `--i-know`, `--force`, `--write`, `--commit`, `--yes`)
+  в любом из трёх полей — отказ `write-forbidden` **до** запуска процесса;
+* argv всегда содержит `--format json` и никогда `--apply`.
+
+План — это документ (`readOnly: true`, `idempotent`, `diff`, `wouldWrite`, `notes`,
+`warnings`, `changes`, `target`), который печатает CLI; Host его не переписывает.
+Страница показывает заголовок «План: <действие> для <пресет>», бейдж «Изменений нет»
+при `idempotent: true`, дифф моноширинным блоком с подсветкой `+`/`-` и ограничением
+высоты, примечания и предупреждения отдельными строками, список «на диске появится»
+из `wouldWrite` и **неактивную** кнопку «Применить» с пояснением, что применение
+появится следующим шагом. Ошибки (включая `write-forbidden`, `cli-exit`,
+`remote-timeout`) рисуются тем же блоком диагностики, что и ошибка `check`.
+
 ## Раскладка
 
 Режим раскладки зависит от ширины **самого раздела**, а не окна: модалка Settings
@@ -116,7 +146,7 @@ ctx.get('connection').rpc.call('/api', 'dshControl/overview', { args: {} })
 
 | Path | Role |
 | --- | --- |
-| `src/remote.ts` | host half: `DshControlService` (`@Remote('overview')`) |
+| `src/remote.ts` | host half: `DshControlService` (`@Remote('overview')`, `@Remote('plan')`) |
 | `src/cli-bridge.ts` | the only process the panel starts |
 | `src/view.ts` | report → screen model mapper |
 | `client/client.js` | browser bundle: settings section, locales, markup |
@@ -186,7 +216,9 @@ the targets of linked packages»*. Значит нужен не файловый
    `dsh.profile.bundles` в профиле после пары возвращаются к прежнему содержимому
    (тот же sha `package.json`), `cordis.patch.yml` не меняется вовсе;
 3. проверить результат вызовом Remote: `POST /api/dshControl/overview` с
-   `{"type":"client-request","rpcId":"<uuid>","method":"dshControl/overview","payload":{"args":{}}}`.
+   `{"type":"client-request","rpcId":"<uuid>","method":"dshControl/overview","payload":{"args":{}}}`,
+   а для плана — `POST /api/dshControl/plan` с
+   `{"args":{"preset":"chief","action":"mcp-hidden","value":""}}`.
 
 Точечная альтернатива — `pluginManager/setPluginEnabled` с `entryId` из
 `pluginManager/listPlugins` (для этого пакета `include:dsh-control-panel`): она

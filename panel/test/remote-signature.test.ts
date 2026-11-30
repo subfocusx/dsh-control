@@ -80,6 +80,12 @@ test('overview takes plain identifiers, which is what the gateway requires', () 
   for (const name of names) assert.match(name, /^[$A-Z_a-z][$\w]*$/u);
 });
 
+test('plan takes three plain identifiers, which is what the gateway requires', () => {
+  const names = runtimeParameterTexts(methodParameters(SOURCE, 'plan'));
+  assert.deepEqual(names, ['preset', 'action', 'value']);
+  for (const name of names) assert.match(name, /^[$A-Z_a-z][$\w]*$/u);
+});
+
 test('the guard would have caught the object-with-default signature', () => {
   const [runtime] = runtimeParameterTexts('request: OverviewRequest = {}');
   assert.equal(runtime, 'request= {}', 'the type is stripped, the default stays');
@@ -93,8 +99,19 @@ test('destructuring and rest are rejected by the same rule', () => {
   }
 });
 
-test('the overview endpoint is declared once, on the service prototype', () => {
+test('the endpoints are declared once each, on the service prototype', () => {
   assert.match(SOURCE, /class DshControlService extends TypertRemoteService/);
   assert.match(SOURCE, /super\(ctx, 'dshControl'\)/);
   assert.equal((SOURCE.match(/markRemoteEndpoint\(DshControlService\.prototype, 'overview'\)/g) ?? []).length, 1);
+  assert.equal((SOURCE.match(/markRemoteEndpoint\(DshControlService\.prototype, 'plan'\)/g) ?? []).length, 1);
+});
+
+test('the plan endpoint never applies: it goes through the plan bridge only', () => {
+  assert.match(SOURCE, /runPlanQuery\(/);
+  // The only mention of `--apply` is the comment explaining that it never appears.
+  const code = SOURCE.split('\n')
+    .filter((line) => !line.trimStart().startsWith('*') && !line.trimStart().startsWith('//'))
+    .join('\n');
+  assert.doesNotMatch(code, /--apply/);
+  assert.doesNotMatch(code, /runCli\(/);
 });

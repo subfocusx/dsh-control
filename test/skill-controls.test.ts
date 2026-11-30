@@ -591,7 +591,7 @@ test('a copy never plans a write into the live pool or the live mask directory',
       live: false,
     });
     assert.equal(isInside(world.copy, plan.target), true, `target stays inside the copy: ${plan.target}`);
-    assert.match(plan.notes.join('\n'), /вне цели правки/);
+    assert.match(plan.warnings.join('\n'), /вне цели правки/);
     assert.equal(
       plan.nextDirs.some((dir) => dir.startsWith('/home/nobody')),
       false,
@@ -617,7 +617,7 @@ test('revoke puts a foreign mask entry inside the edited profile', () => {
     });
     assert.equal(plan.stubPath, path.join(world.maskDir, 'alpha-skill', 'SKILL.md'));
     assert.equal(plan.nextDirs[0], world.maskDir);
-    assert.match(plan.notes.join('\n'), /указывает на другой профиль/);
+    assert.match(plan.warnings.join('\n'), /указывает на другой профиль/);
   } finally {
     fs.rmSync(world.root, { recursive: true, force: true });
   }

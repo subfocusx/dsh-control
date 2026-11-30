@@ -13,10 +13,15 @@ import test from 'node:test';
 
 import {
   ALLOWED_COMMANDS,
+  PLAN_ACTIONS,
+  WRITE_FLAGS,
   buildInvocation,
+  buildPlanInvocation,
+  refuseWriteAttempt,
   resolveCliPath,
   runCheckQuery,
   runCli,
+  runPlanQuery,
 } from '../src/cli-bridge.ts';
 
 function tempCli(source: string): string {
@@ -128,4 +133,121 @@ test('the default CLI path is the repository sibling of the panel package', () =
   assert.ok(located.ok);
   assert.equal(path.basename(located.cli), 'cli.ts');
   assert.equal(path.basename(path.dirname(located.cli)), 'src');
+});
+
+/* ------------------------------------------------------------------ plans */
+
+test('a plan request becomes a plan-only argv, never a write', () => {
+  const cli = tempCli('process.stdout.write("{}");\n');
+  const env = { ...process.env, DSH_CONTROL_CLI: cli };
+  const cases: { request: { preset: string; action: string; value: string }; tail: string[] }[] = [
+    { request: { preset: 'chief', action: 'mcp-hidden', value: '' }, tail: ['mcp', 'set', '--preset', 'chief', '--state', 'hidden'] },
+    { request: { preset: 'chief', action: 'mcp-available', value: '' }, tail: ['mcp', 'set', '--preset', 'chief', '--state', 'available'] },
+    {
+      request: { preset: 'coder', action: 'skill-catalog', value: '/tmp/skills' },
+      tail: ['skills', 'catalog', '--preset', 'coder', '--add', '/tmp/skills'],
+    },
+    {
+      request: { preset: 'coder', action: 'skill-grant', value: 'alpha-skill' },
+      tail: ['skills', 'grant', '--preset', 'coder', '--skill', 'alpha-skill'],
+    },
+    {
+      request: { preset: 'coder', action: 'skill-revoke', value: 'alpha-skill' },
+      tail: ['skills', 'revoke', '--preset', 'coder', '--skill', 'alpha-skill'],
+    },
+  ];
+  for (const { request, tail } of cases) {
+    const built = buildPlanInvocation(request, { env });
+    assert.equal(built.ok, true, JSON.stringify(request));
+    assert.ok(built.ok);
+    assert.deepEqual(built.invocation.argv, [...tail, '--format', 'json']);
+    assert.equal(built.invocation.argv.includes('--apply'), false, 'a plan never applies');
+  }
+});
+
+test('a plan request carrying a write flag is refused before any process starts', async () => {
+  let spawned = 0;
+  const spawnFn = (() => {
+    spawned += 1;
+    throw new Error('must not spawn');
+  }) as unknown as typeof import('node:child_process').spawn;
+  const cli = tempCli('process.stdout.write("{}");\n');
+  const env = { ...process.env, DSH_CONTROL_CLI: cli };
+
+  for (const flag of ['--apply', '--i-know', '--force', '--write', '--commit', '--yes']) {
+    for (const field of ['value', 'preset', 'action'] as const) {
+      const request = { preset: 'chief', action: 'mcp-hidden', value: '' };
+      (request as Record<string, string>)[field] = flag;
+      const built = buildPlanInvocation(request, { env });
+      assert.equal(built.ok, false, `${field}=${flag} must be refused`);
+      assert.ok(!built.ok);
+      assert.equal(built.error.code, 'write-forbidden');
+      assert.match(built.error.message, /write-флаг/);
+
+      const result = await runPlanQuery(request, { env, spawnFn, timeoutMs: 200 });
+      assert.equal(result.ok, false);
+      assert.ok(!result.ok);
+      assert.equal(result.error.code, 'write-forbidden');
+    }
+  }
+  assert.equal(spawned, 0, 'a refusal never spawns the CLI');
+});
+
+test('a value that is a flag is caught even inside a skill name', () => {
+  const refused = refuseWriteAttempt({ preset: 'coder', action: 'skill-grant', value: 'my-skill --apply' });
+  assert.notEqual(refused, null);
+  assert.equal(refused?.code, 'write-forbidden');
+  assert.match(refused?.message ?? '', /"value"/);
+  assert.equal(refuseWriteAttempt({ preset: 'coder', action: 'skill-grant', value: 'my-skill' }), null);
+});
+
+test('unknown actions, bad presets and empty values are refused with their own codes', () => {
+  const cli = tempCli('process.stdout.write("{}");\n');
+  const env = { ...process.env, DSH_CONTROL_CLI: cli };
+
+  const action = buildPlanInvocation({ preset: 'chief', action: 'mcp-write', value: '' }, { env });
+  assert.ok(!action.ok);
+  assert.equal(action.error.code, 'action-not-allowed');
+  assert.match(action.error.message, /mcp-hidden/);
+
+  const preset = buildPlanInvocation({ preset: 'chief; rm -rf /', action: 'mcp-hidden', value: '' }, { env });
+  assert.ok(!preset.ok);
+  assert.equal(preset.error.code, 'bad-preset');
+
+  const empty = buildPlanInvocation({ preset: 'coder', action: 'skill-grant', value: '  ' }, { env });
+  assert.ok(!empty.ok);
+  assert.equal(empty.error.code, 'value-required');
+
+  const catalog = buildPlanInvocation({ preset: 'coder', action: 'skill-catalog', value: '' }, { env });
+  assert.ok(!catalog.ok);
+  assert.equal(catalog.error.code, 'value-required');
+  assert.match(catalog.error.message, /каталога/);
+});
+
+test('a plan run returns the plan document and keeps the CLI stderr', async () => {
+  const cli = tempCli(
+    [
+      "process.stderr.write('note: readOnly=true\\n');",
+      'process.stdout.write(JSON.stringify({ command: "mcp set", readOnly: true, idempotent: false, diff: "--- a", wouldWrite: { files: [], dirs: [], patchLines: 1 } }));',
+    ].join('\n'),
+  );
+  const result = await runPlanQuery(
+    { preset: 'chief', action: 'mcp-hidden', value: '' },
+    { env: { ...process.env, DSH_CONTROL_CLI: cli }, timeoutMs: 5000 },
+  );
+  assert.ok(result.ok);
+  assert.equal((result.report as { readOnly: boolean }).readOnly, true);
+  assert.match(result.stderr, /readOnly=true/);
+  assert.match(result.invocation.command, /mcp set --preset chief --state hidden --format json/);
+});
+
+test('a plan that fails in the CLI reports cli-exit with its stderr', async () => {
+  const cli = tempCli(`process.stderr.write('error: пресет "ghost" не найден\\n');\nprocess.exit(2);\n`);
+  const result = await runPlanQuery(
+    { preset: 'ghost', action: 'mcp-hidden', value: '' },
+    { env: { ...process.env, DSH_CONTROL_CLI: cli }, timeoutMs: 5000 },
+  );
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, 'cli-exit');
+  assert.match(result.error.stderr ?? '', /ghost/);
 });

@@ -202,7 +202,10 @@ export type McpPlan = {
   ops: WriteOp[];
   /** True when the plan changes something (ops still run: they stay idempotent). */
   changed: boolean;
+  /** Informational lines. */
   notes: string[];
+  /** Lines the reader must see before approving: something gets replaced. */
+  warnings: string[];
 };
 
 /**
@@ -231,7 +234,8 @@ export function planMcpAccess(patchText: string, preset: string, state: McpState
         'менять нечего (сначала установите плагин: dsh-control apply deploy)',
     );
   }
-  const notes = [...facts.notes];
+  const notes: string[] = [];
+  const warnings = [...facts.notes];
 
   if (state === 'hidden') {
     if (facts.entry !== null && facts.entry.unresolved.length > 0) {
@@ -242,7 +246,7 @@ export function planMcpAccess(patchText: string, preset: string, state: McpState
       );
     }
     if (facts.entry !== null && facts.entry.denyIsScalar) {
-      notes.push(`deny у "${preset}" записан не списком: он будет заменён списком с ${MCP_SERVICE_ALIAS}`);
+      warnings.push(`deny у "${preset}" записан не списком: он будет заменён списком с ${MCP_SERVICE_ALIAS}`);
     }
     const before = facts.entry === null ? null : [...facts.entry.deny];
     const after = before === null ? [MCP_SERVICE_ALIAS] : [...before];
@@ -262,17 +266,18 @@ export function planMcpAccess(patchText: string, preset: string, state: McpState
       ],
       changed,
       notes,
+      warnings,
     };
   }
 
   const before = facts.entry === null ? null : [...facts.entry.deny];
   if (before === null) {
     notes.push('политики нет: MCP уже доступен, писать нечего');
-    return { preset, state, facts, denyBefore: null, denyAfter: null, ops: [], changed: false, notes };
+    return { preset, state, facts, denyBefore: null, denyAfter: null, ops: [], changed: false, notes, warnings };
   }
   const remaining = facts.presets.filter((id) => id !== preset);
   if (remaining.length === 0) {
-    notes.push(
+    warnings.push(
       'policies после удаления пуст: строку tool-visibility не убираем (плагин смонтирован), ' +
         'поведение по умолчанию — MCP доступен',
     );
@@ -288,6 +293,7 @@ export function planMcpAccess(patchText: string, preset: string, state: McpState
     ops: [{ op: 'removeConfigKey', scope: 'top-level', row: TOOL_VISIBILITY_ROW_ID, path: ['policies', preset] }],
     changed: true,
     notes,
+    warnings,
   };
 }
 

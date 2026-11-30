@@ -49,6 +49,41 @@
 | нет строки `tool-visibility` | `error: … политика MCP не действует, менять нечего` |
 | строка `tool-visibility` объявлена дважды | `error: строка tool-visibility объявлена N раза: политика неоднозначна` |
 
+## Машинный план: `--format json`
+
+Панель не разбирает человеческий вывод: она просит JSON и рисует его. Форма одна для
+всех трёх ручек:
+
+```json
+{
+  "command": "mcp set",
+  "readOnly": true,
+  "profile": "web",
+  "patchPath": "/…/cordis.patch.yml",
+  "live": true,
+  "target": { "preset": "chief", "action": "mcp-hidden", "state": "hidden", "denyBefore": null, "denyAfter": ["$mcp"] },
+  "changes": [{ "kind": "patch", "summary": "появится политика пресета: deny: ["$mcp"]" }],
+  "diff": "--- … (current)\n+++ … (planned)\n@@ …",
+  "notes": [],
+  "warnings": [],
+  "ops": [{ "op": "setTopLevelRowConfigField", "status": "applied" }],
+  "wouldWrite": { "files": [], "dirs": [], "patchLines": 3, "added": 3, "removed": 0 },
+  "idempotent": false,
+  "sha256Before": "…",
+  "sha256After": "…"
+}
+```
+
+`readOnly: true` означает «этот вывод ничего не записал»: `false` бывает только в ответе
+`--apply`, где рядом стоят `applied`, `backup` и `gate`. `idempotent: true` вместе с
+пустым `diff` — «изменений нет». `warnings` — то, что надо взвесить до применения
+(заглушка снимается, entry пула заменяется, `policies` останется пустым); `notes` —
+пояснения.
+
+План **читает живой профиль** и без `--target-copy`: он ничего не пишет, и это ровно то,
+что нужно панели. Копийный запрет остаётся на пути записи (`--apply` без `--i-know` в
+живой профиль по-прежнему отказ).
+
 ## Откат: патч и диск
 
 `rollback` возвращает **файл** патча побайтово, но не созданные каталоги и файлы. Поэтому

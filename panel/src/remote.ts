@@ -15,7 +15,8 @@ import process from 'node:process';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import type { Context } from '@deepseek-ai/cordis';
 
-import { runCheckQuery, type BridgeDeps } from './cli-bridge.ts';
+import { runCheckQuery, runPlanQuery, type BridgeDeps } from './cli-bridge.ts';
+import type { PlanReport } from '../../src/lib/plan-report.ts';
 import { buildOverview, type ScreenModel } from './view.ts';
 
 /**
@@ -29,6 +30,11 @@ export type OverviewRequest = {
   ledger?: string | null;
   profile?: string | null;
 };
+
+/** The plan answer: the CLI's plan document, or the bridge failure verbatim. */
+export type PlanAnswer =
+  | { ok: true; value: PlanReport }
+  | { ok: false; error: { code: string; message: string; command?: string; stderr?: string } };
 
 /** The Remote answer shape (`{ok:true,value}` / `{ok:false,error}`). */
 export type OverviewAnswer =
@@ -94,6 +100,48 @@ export class DshControlService extends TypertRemoteService {
       }
     });
   }
+
+  /**
+   * Plan one control action. **Plan only**: the bridge builds a whitelisted argv
+   * that never contains `--apply`, and any write flag in the arguments is refused
+   * with `write-forbidden` before a process is started.
+   *
+   * The parameters are positional for the same reason as in {@link overview}: the
+   * gateway reads the runtime signature and refuses an object parameter, a
+   * default or a rest argument.
+   * @param preset - preset id as `check` reports it.
+   * @param action - `mcp-hidden` | `mcp-available` | `skill-grant` | `skill-revoke` | `skill-catalog`.
+   * @param value - skill name, catalogue directory, or an empty string.
+   * @returns the plan document, or the refusal/failure verbatim.
+   */
+  plan(preset: string, action: string, value: string): Promise<PlanAnswer> {
+    const deps: BridgeDeps = { env: process.env };
+    return runPlanQuery({ preset, action, value }, deps).then((result) => {
+      if (!result.ok) {
+        return {
+          ok: false as const,
+          error: {
+            code: result.error.code,
+            message: result.error.message,
+            ...(result.error.command === undefined ? {} : { command: result.error.command }),
+            ...(result.error.stderr === undefined ? {} : { stderr: result.error.stderr }),
+          },
+        };
+      }
+      const report = result.report as PlanReport | null;
+      if (report === null || typeof report !== 'object' || Array.isArray(report)) {
+        return {
+          ok: false as const,
+          error: {
+            code: 'invalid-plan',
+            message: 'CLI вернул не план: ожидался объект с полями readOnly, diff и wouldWrite',
+            command: result.invocation.command,
+          },
+        };
+      }
+      return { ok: true as const, value: report };
+    });
+  }
 }
 
 /** Context fields the protocol's method decorator reads. */
@@ -127,6 +175,7 @@ export function markRemoteEndpoint(prototype: object, method: string): void {
 }
 
 markRemoteEndpoint(DshControlService.prototype, 'overview');
+markRemoteEndpoint(DshControlService.prototype, 'plan');
 
 /**
  * Mount the read-only service on the host.

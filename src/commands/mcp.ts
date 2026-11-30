@@ -10,11 +10,11 @@
 import fs from 'node:fs';
 import process from 'node:process';
 
-import { unifiedDiff } from '../lib/diff.ts';
+import { planDiff, planReport } from '../lib/plan-report.ts';
 import { isMcpState, planMcpAccess, compareOtherPresets, type McpPlan, type McpState } from '../lib/mcp-policy.ts';
 import { applyOps, type OpOutcome } from '../lib/ops.ts';
 import { type Env } from '../lib/paths.ts';
-import { resolveWriteTarget, TargetError } from '../lib/target.ts';
+import { resolveReadTarget, resolveWriteTarget, TargetError } from '../lib/target.ts';
 import { validatePatch, type ValidationResult } from '../lib/validate.ts';
 import { commitPatch, sha256File } from '../lib/write.ts';
 import type { EngineRun } from '../lib/compose.ts';
@@ -99,6 +99,27 @@ function printPlan(
   writeOut(diff === '' ? '(нет изменений: файл уже в этом состоянии)' : diff);
 }
 
+/**
+ * One line per real consequence of the plan, for the panel's change list.
+ * @param plan - the MCP plan.
+ * @returns change entries; empty when the plan changes nothing.
+ */
+export function mcpChanges(plan: McpPlan): { kind: 'patch'; summary: string }[] {
+  if (!plan.changed) return [];
+  if (plan.state === 'hidden') {
+    return [
+      {
+        kind: 'patch',
+        summary:
+          plan.denyBefore === null
+            ? 'появится политика пресета: deny: ["$mcp"]'
+            : `deny дополнится $mcp (было: ${plan.denyBefore.join(', ')})`,
+      },
+    ];
+  }
+  return [{ kind: 'patch', summary: 'ключ policies.<preset> удаляется целиком, строка tool-visibility остаётся' }];
+}
+
 /** `mcp set --preset <id> --state hidden|available [--apply]`. */
 export function runMcpSet(options: McpSetOptions): number {
   const format = options.format ?? 'table';
@@ -114,12 +135,20 @@ export function runMcpSet(options: McpSetOptions): number {
     }
     const state: McpState = rawState;
 
-    const target = resolveWriteTarget({
-      profile: options.profile,
-      ...(options.env === undefined ? {} : { env: options.env }),
-      targetCopy: options.targetCopy,
-      iKnow: options.iKnow === true,
-    });
+    // A plan only reads: without --apply it may look at the live profile, which
+    // is exactly what the panel needs. The write path keeps the copy-only guard.
+    const target = apply
+      ? resolveWriteTarget({
+          profile: options.profile,
+          ...(options.env === undefined ? {} : { env: options.env }),
+          targetCopy: options.targetCopy,
+          iKnow: options.iKnow === true,
+        })
+      : resolveReadTarget({
+          profile: options.profile,
+          ...(options.env === undefined ? {} : { env: options.env }),
+          targetCopy: options.targetCopy,
+        });
     const beforeText = fs.readFileSync(target.patchPath, 'utf8');
     const plan = planMcpAccess(beforeText, preset, state);
 
@@ -144,38 +173,34 @@ export function runMcpSet(options: McpSetOptions): number {
     }
 
     const changed = applied.text !== beforeText;
-    const diff = unifiedDiff(beforeText, applied.text, {
-      fromFile: `${target.patchPath} (current)`,
-      toFile: `${target.patchPath} (${apply ? 'new' : 'planned'})`,
-    });
+    const diff = planDiff(beforeText, applied.text, target.patchPath);
 
     if (!apply) {
       if (format === 'json') {
-        writeOut(
-          JSON.stringify(
-            {
-              meta: { readOnly: false, command: 'mcp set', dryRun: true },
-              applied: false,
-              changed,
-              profile: options.profile,
-              target: target.patchPath,
-              live: target.live,
-              preset,
-              state,
-              row: { id: 'tool-visibility', scope: 'top-level' },
-              denyBefore: plan.denyBefore,
-              denyAfter: plan.denyAfter,
-              others,
-              ops: applied.outcomes,
-              fileDiff: diff === '' ? null : diff,
-              notes: plan.notes,
-              sha256Before: target.sha256,
-              sha256After: sha256File(target.patchPath),
-            },
-            null,
-            2,
-          ),
-        );
+        const report = planReport({
+          command: 'mcp set',
+          profile: options.profile,
+          patchPath: target.patchPath,
+          live: target.live,
+          target: {
+            preset,
+            action: state === 'hidden' ? 'mcp-hidden' : 'mcp-available',
+            state,
+            row: { id: 'tool-visibility', scope: 'top-level' },
+            denyBefore: plan.denyBefore,
+            denyAfter: plan.denyAfter,
+            others,
+          },
+          changes: mcpChanges(plan),
+          diff,
+          notes: plan.notes,
+          warnings: plan.warnings,
+          ops: applied.outcomes,
+          changed,
+          sha256Before: target.sha256,
+          sha256After: sha256File(target.patchPath),
+        });
+        writeOut(JSON.stringify(report, null, 2));
         return EXIT_OK;
       }
       writeOut(`profile      ${options.profile}`);
@@ -225,6 +250,8 @@ export function runMcpSet(options: McpSetOptions): number {
         JSON.stringify(
           {
             meta: { readOnly: false, command: 'mcp set', dryRun: false },
+            command: 'mcp set',
+            readOnly: false,
             applied: changed,
             changed,
             profile: options.profile,
@@ -245,8 +272,10 @@ export function runMcpSet(options: McpSetOptions): number {
             backup,
             sha256Before: target.sha256,
             sha256After,
+            diff: diff === '' ? null : diff,
             fileDiff: diff === '' ? null : diff,
             notes: plan.notes,
+            warnings: plan.warnings,
           },
           null,
           2,

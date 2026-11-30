@@ -20,6 +20,7 @@
   var NS = 'dsh-control-panel';
   var API_CHANNEL = '/api';
   var OVERVIEW_ENDPOINT = 'dshControl/overview';
+  var PLAN_ENDPOINT = 'dshControl/plan';
   var OVERVIEW_TIMEOUT_MS = 10000;
   /** Container width (px) below which the table becomes cards. */
   var CARD_BREAKPOINT_PX = 520;
@@ -59,7 +60,37 @@
     retry: 'Retry',
     measuredOn: 'Measured {date}',
     tokens: '{n} tokens',
-    source: 'Source: {kind} on {host}'
+    source: 'Source: {kind} on {host}',
+    actions: 'Plan',
+    planMcpHide: 'Plan: close access',
+    planMcpShow: 'Plan: open access',
+    planCatalog: 'Plan: catalogue',
+    planGrant: 'Plan: give',
+    planRevoke: 'Plan: take away',
+    skillName: 'skill name',
+    planTitle: 'Plan: {action} for {preset}',
+    planNoChanges: 'No changes',
+    planLoading: 'Building the plan…',
+    planDiff: 'Patch diff',
+    planNotes: 'Notes',
+    planWarnings: 'Warnings',
+    planChanges: 'What changes',
+    planDisk: 'Will appear on disk',
+    planDiskNone: 'nothing — only the patch changes',
+    planDiskPatch: 'patch lines: {n} (+{add} \u2212{del})',
+    planApply: 'Apply',
+    planApplyOff: 'applying arrives on the next step',
+    planCopy: 'Copy command',
+    planCopied: 'Command copied',
+    planExpand: 'expand',
+    planCollapse: 'collapse',
+    planValueRequired: 'Enter a skill name first',
+    planReadOnly: 'Plan only',
+    planActionMcpHidden: 'close MCP',
+    planActionMcpAvailable: 'open MCP',
+    planActionSkillGrant: 'give a skill',
+    planActionSkillRevoke: 'take a skill away',
+    planActionSkillCatalog: 'add a catalogue'
   };
 
   var UI_ru = {
@@ -93,7 +124,37 @@
     retry: 'Повторить',
     measuredOn: 'Измерено {date}',
     tokens: '{n} токенов',
-    source: 'Источник: {kind} на {host}'
+    source: 'Источник: {kind} на {host}',
+    actions: 'План',
+    planMcpHide: 'План: закрыть доступ',
+    planMcpShow: 'План: открыть доступ',
+    planCatalog: 'План: каталог',
+    planGrant: 'План: дать',
+    planRevoke: 'План: отобрать',
+    skillName: 'имя скилла',
+    planTitle: 'План: {action} для {preset}',
+    planNoChanges: 'Изменений нет',
+    planLoading: 'Строю план…',
+    planDiff: 'Дифф патча',
+    planNotes: 'Примечания',
+    planWarnings: 'Предупреждения',
+    planChanges: 'Что изменится',
+    planDisk: 'На диске появится',
+    planDiskNone: 'ничего — меняется только патч',
+    planDiskPatch: 'строк патча: {n} (+{add} \u2212{del})',
+    planApply: 'Применить',
+    planApplyOff: 'применение появится на следующем шаге',
+    planCopy: 'Скопировать команду',
+    planCopied: 'Команда скопирована',
+    planExpand: 'раскрыть',
+    planCollapse: 'свернуть',
+    planValueRequired: 'Сначала введите имя скилла',
+    planReadOnly: 'Только план',
+    planActionMcpHidden: 'закрыть MCP',
+    planActionMcpAvailable: 'открыть MCP',
+    planActionSkillGrant: 'дать скилл',
+    planActionSkillRevoke: 'отобрать скилл',
+    planActionSkillCatalog: 'добавить каталог'
   };
 
   /** Dictionary for one active locale id; anything non-Russian reads English. */
@@ -208,6 +269,26 @@ function buildCss() {
   '.dcp-errorTitle{font-weight:600;}',
   '.dcp-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;white-space:pre-wrap;word-break:break-word;}',
   '.dcp-btn{align-self:flex-start;border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));background:transparent;border-radius:6px;padding:3px 10px;cursor:pointer;font:inherit;}',
+  '.dcp-btn:disabled,.dcp-btnDisabled{cursor:not-allowed;opacity:.55;}',
+  '.dcp-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px;min-width:0;}',
+  '.dcp-actions .dcp-btn{font-size:11px;padding:2px 8px;}',
+  '.dcp-skillInput{width:100%;min-width:0;max-width:150px;font:inherit;font-size:11px;padding:2px 6px;border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:6px;background:transparent;color:inherit;}',
+  '.dcp-plan{border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0;}',
+  '.dcp-planHead{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;}',
+  '.dcp-planTitle{font-size:14px;font-weight:600;margin:0;}',
+  '.dcp-planSection{display:flex;flex-direction:column;gap:3px;min-width:0;}',
+  '.dcp-planSectionTitle{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
+  '.dcp-planLine{font-size:12px;overflow-wrap:anywhere;}',
+  '.dcp-warn{font-size:12px;color:var(--dsw-alias-label-warning,#b26a00);overflow-wrap:anywhere;}',
+  '.dcp-warnItem::before{content:"! ";font-weight:600;}',
+  '.dcp-diffBox{margin:0;border-radius:8px;background:var(--dsw-alias-surface-secondary,rgba(140,140,140,.08));padding:6px 8px;overflow:auto;max-height:210px;}',
+  '.dcp-diffBox.dcp-diffOpen{max-height:none;}',
+  '.dcp-diff{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.35;white-space:pre;tab-size:2;}',
+  '.dcp-diffAdd{color:var(--dsw-alias-label-success,#1a7f37);}',
+  '.dcp-diffDel{color:var(--dsw-alias-label-danger,#b42318);}',
+  '.dcp-diffHunk{color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
+  '.dcp-diffHead{font-weight:600;}',
+  '.dcp-planFoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}',
   '.dcp-empty{color:var(--dsw-alias-label-secondary,rgba(120,120,120,.95));}',
   '@container (max-width:520px){',
   cardRules('').join(''),
@@ -234,6 +315,83 @@ function injectStyle() {
   }
 }
 
+
+  /** Which plan actions the section may request; mirrors the Host whitelist. */
+  var PLAN_ACTION_KEYS = {
+    'mcp-hidden': 'planActionMcpHidden',
+    'mcp-available': 'planActionMcpAvailable',
+    'skill-grant': 'planActionSkillGrant',
+    'skill-revoke': 'planActionSkillRevoke',
+    'skill-catalog': 'planActionSkillCatalog'
+  };
+
+  /** The MCP plan action a preset needs, read from the state the table already shows. */
+  function mcpPlanAction(preset) {
+    return mcpStateKey(preset) === 'policyHidden' ? 'mcp-available' : 'mcp-hidden';
+  }
+
+  /**
+   * The CLI command that reproduces a plan by hand.
+   *
+   * Shown by the copy button and nothing else: the page itself never builds an
+   * argv, it sends `(preset, action, value)` to the Host.
+   * @param plan - the plan document.
+   * @returns a single-line command, or an empty string when the plan is unknown.
+   */
+  function planCommand(plan) {
+    if (!plan || typeof plan !== 'object') return '';
+    var target = plan.target || {};
+    var preset = target.preset || '';
+    var value = target.skill || (Array.isArray(target.add) ? target.add[0] : '') || '';
+    var action = target.action || '';
+    if (action === 'mcp-hidden') return 'dsh-control mcp set --preset ' + preset + ' --state hidden';
+    if (action === 'mcp-available') return 'dsh-control mcp set --preset ' + preset + ' --state available';
+    if (action === 'skill-catalog') return 'dsh-control skills catalog --preset ' + preset + ' --add ' + value;
+    if (action === 'skill-grant') return 'dsh-control skills grant --preset ' + preset + ' --skill ' + value;
+    if (action === 'skill-revoke') return 'dsh-control skills revoke --preset ' + preset + ' --skill ' + value;
+    return '';
+  }
+
+  /**
+   * Split a unified diff into display lines.
+   *
+   * Classification is by the first character only, so the page never re-diffs
+   * anything: added, removed, hunk header, file header or context.
+   * @param diff - unified diff text.
+   * @returns `[{kind, text}]`, kinds `add`, `del`, `hunk`, `head`, `context`.
+   */
+  function diffLines(diff) {
+    if (typeof diff !== 'string' || diff.length === 0) return [];
+    return diff.replace(/\n$/, '').split('\n').map(function (line) {
+      if (line.indexOf('+++') === 0 || line.indexOf('---') === 0) return { kind: 'head', text: line };
+      if (line.indexOf('@@') === 0) return { kind: 'hunk', text: line };
+      if (line.charAt(0) === '+') return { kind: 'add', text: line };
+      if (line.charAt(0) === '-') return { kind: 'del', text: line };
+      return { kind: 'context', text: line };
+    });
+  }
+
+  /**
+   * What a plan claims will appear on disk, as plain strings for the page.
+   * @param plan - the plan document.
+   * @returns `{files, dirs, patchLines, added, removed}`; empty lists when absent.
+   */
+  function wouldWriteOf(plan) {
+    var would = (plan && plan.wouldWrite) || {};
+    return {
+      files: Array.isArray(would.files) ? would.files : [],
+      dirs: Array.isArray(would.dirs) ? would.dirs : [],
+      patchLines: typeof would.patchLines === 'number' ? would.patchLines : 0,
+      added: typeof would.added === 'number' ? would.added : 0,
+      removed: typeof would.removed === 'number' ? would.removed : 0
+    };
+  }
+
+  /** True when a plan document says nothing will change. */
+  function isIdempotentPlan(plan) {
+    if (!plan || typeof plan !== 'object') return false;
+    return plan.idempotent === true || (!plan.diff && plan.idempotent !== false);
+  }
 
   /**
    * Build the section component against one React instance.
@@ -324,6 +482,64 @@ function injectStyle() {
           }
         );
       return Promise.race([request, timeout]).then(function (result) {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        return result;
+      });
+    }
+
+    /**
+     * Ask the Host for one plan.
+     *
+     * Only `(preset, action, value)` crosses the wire: the Host owns the argv, and
+     * it refuses any write flag. A missing transport or a silent one answers a
+     * diagnostic, never an empty success.
+     * @param ctx - client context carrying `connection`.
+     * @param request - `{preset, action, value}`.
+     * @param timeoutMs - budget before the call reports `remote-timeout`.
+     * @returns a promise of the endpoint result; never rejects.
+     */
+    function callPlan(ctx, request, timeoutMs) {
+      var connection = undefined;
+      if (ctx && typeof ctx.get === 'function') {
+        connection = ctx.get('connection');
+      }
+      if (!connection && ctx) connection = ctx.connection;
+      var rpc = connection && connection.rpc;
+      if (!rpc || typeof rpc.call !== 'function') {
+        return Promise.resolve({
+          ok: false,
+          error: { code: 'remote-unavailable', message: 'Транспорт Connection недоступен на этом хосте' }
+        });
+      }
+      var timer = null;
+      var timeout = new Promise(function (resolve) {
+        timer = setTimeout(function () {
+          resolve({
+            ok: false,
+            error: {
+              code: 'remote-timeout',
+              message: 'Хост не ответил на dshControl/plan за ' + String(Math.round(timeoutMs / 100) / 10) + ' с'
+            }
+          });
+        }, timeoutMs);
+      });
+      var args = {
+        preset: String(request.preset || ''),
+        action: String(request.action || ''),
+        value: String(request.value || '')
+      };
+      var call = Promise.resolve()
+        .then(function () { return rpc.call(API_CHANNEL, PLAN_ENDPOINT, { args: args }); })
+        .then(
+          function (result) { return result; },
+          function (error) {
+            return { ok: false, error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) } };
+          }
+        );
+      return Promise.race([call, timeout]).then(function (result) {
         if (timer !== null) {
           clearTimeout(timer);
           timer = null;
@@ -424,7 +640,66 @@ function injectStyle() {
       ]);
     }
 
-    function table(model, t, servers) {
+    /**
+     * The plan buttons of one preset: MCP toggle, catalogue, skill give/take.
+     *
+     * The MCP button's action comes from the state the cell already shows, so the
+     * page never guesses: a hidden preset offers "open", everything else offers
+     * "close".
+     * @param preset - screen row of one preset.
+     * @param t - translator.
+     * @param actions - `{onPlan, onDraft, draftOf}` handlers.
+     * @returns an array of nodes.
+     */
+    function mcpActions(preset, t, actions) {
+      var action = mcpPlanAction(preset);
+      return h('div', { className: 'dcp-actions' }, h('button', {
+        type: 'button',
+        className: 'dcp-btn',
+        'data-action': action,
+        title: fill(t('planTitle'), { action: t(PLAN_ACTION_KEYS[action]), preset: preset.id }),
+        onClick: function () { actions.onPlan(preset.id, action, ''); }
+      }, t(action === 'mcp-hidden' ? 'planMcpHide' : 'planMcpShow')));
+    }
+
+    function skillsActions(preset, t, actions) {
+      var draft = actions.draftOf(preset.id);
+      return h('div', { className: 'dcp-actions' }, [
+        h('input', {
+          type: 'text',
+          className: 'dcp-skillInput',
+          'data-skill-input': preset.id,
+          placeholder: t('skillName'),
+          value: draft,
+          onChange: function (event) {
+            actions.onDraft(preset.id, event && event.target ? event.target.value : draft);
+          }
+        }),
+        h('button', {
+          type: 'button',
+          className: 'dcp-btn',
+          'data-action': 'skill-grant',
+          title: fill(t('planTitle'), { action: t('planActionSkillGrant'), preset: preset.id }),
+          onClick: function () { actions.onPlan(preset.id, 'skill-grant', actions.draftOf(preset.id)); }
+        }, t('planGrant')),
+        h('button', {
+          type: 'button',
+          className: 'dcp-btn',
+          'data-action': 'skill-revoke',
+          title: fill(t('planTitle'), { action: t('planActionSkillRevoke'), preset: preset.id }),
+          onClick: function () { actions.onPlan(preset.id, 'skill-revoke', actions.draftOf(preset.id)); }
+        }, t('planRevoke')),
+        h('button', {
+          type: 'button',
+          className: 'dcp-btn',
+          'data-action': 'skill-catalog',
+          title: fill(t('planTitle'), { action: t('planActionSkillCatalog'), preset: preset.id }),
+          onClick: function () { actions.onPlan(preset.id, 'skill-catalog', actions.draftOf(preset.id)); }
+        }, t('planCatalog'))
+      ]);
+    }
+
+    function table(model, t, servers, actions) {
       return h('div', { className: 'dcp-tableWrap' }, [
         h('table', { className: 'dcp-table' }, [
           h('colgroup', null, [
@@ -443,8 +718,8 @@ function injectStyle() {
             return h('tr', { key: preset.id || String(index), 'data-preset': preset.id }, [
               presetCell(preset, t),
               cell(t('colTools'), toolsValue(preset, t), 'dcp-num'),
-              cell(t('colSkills'), skillsValue(preset, t), 'dcp-num'),
-              cell(t('colMcp'), mcpValue(preset, t, servers))
+              cell(t('colSkills'), skillsValue(preset, t).concat(skillsActions(preset, t, actions)), 'dcp-num'),
+              cell(t('colMcp'), mcpValue(preset, t, servers).concat(mcpActions(preset, t, actions)))
             ]);
           }))
         ])
@@ -465,6 +740,145 @@ function injectStyle() {
     }
 
     /**
+     * One plan, drawn from the plan document alone.
+     *
+     * Everything here is a restatement of what the Host answered: the title names
+     * the action and the preset, the diff is shown verbatim (monospace, `+`/`-`
+     * coloured, height-limited until expanded), notes and warnings are separate
+     * lines, and `wouldWrite` is spelled out so the size of the change is visible
+     * before anything is written.
+     *
+     * The `Применить` button is deliberately **disabled**: applying arrives on the
+     * next step, together with its own backup/rollback path and its own checks.
+     * @param planState - `{phase, request, report, error}`.
+     * @param t - translator.
+     * @param handlers - `{onCopy, onToggleDiff}` and the current `expanded` flag.
+     * @returns the plan block, or `null` before the first plan.
+     */
+    function planPanel(planState, t, handlers) {
+      if (!planState || planState.phase === 'idle' || planState.phase === undefined) return null;
+      var request = planState.request || {};
+      var actionKey = PLAN_ACTION_KEYS[request.action] || '';
+      var title = fill(t('planTitle'), {
+        action: actionKey ? t(actionKey) : String(request.action || ''),
+        preset: String(request.preset || '')
+      });
+
+      if (planState.phase === 'loading') {
+        return h('div', { className: 'dcp-plan', 'data-plan': 'loading' }, [
+          h('div', { className: 'dcp-planHead' }, h('h3', { className: 'dcp-planTitle' }, title)),
+          h('p', { className: 'dcp-sub' }, t('planLoading'))
+        ]);
+      }
+
+      if (planState.phase === 'error') {
+        return h('div', { className: 'dcp-plan', 'data-plan': 'error' }, [
+          h('div', { className: 'dcp-planHead' }, h('h3', { className: 'dcp-planTitle' }, title)),
+          errorBlock(planState.error || {}, t, handlers.onRetry || function () {})
+        ]);
+      }
+
+      var plan = planState.report || {};
+      var target = plan.target || {};
+      var idempotent = isIdempotentPlan(plan);
+      var would = wouldWriteOf(plan);
+      var warnings = Array.isArray(plan.warnings) ? plan.warnings : [];
+      var notes = Array.isArray(plan.notes) ? plan.notes : [];
+      var changes = Array.isArray(plan.changes) ? plan.changes : [];
+      var command = planCommand(plan);
+
+      var head = h('div', { className: 'dcp-planHead' }, [
+        h('h3', { className: 'dcp-planTitle' }, title),
+        h('span', { className: 'dcp-badge' }, t('planReadOnly')),
+        idempotent ? h('span', { className: 'dcp-badge dcp-badgeEmpty', 'data-plan-badge': 'idempotent' }, t('planNoChanges')) : null
+      ]);
+
+      var body = [];
+      if (changes.length > 0) {
+        body.push(h('div', { className: 'dcp-planSection' }, [
+          h('span', { className: 'dcp-planSectionTitle' }, t('planChanges')),
+          h('ul', { className: 'dcp-plainList' }, changes.map(function (change, index) {
+            return h('li', { key: String(index), className: 'dcp-planLine' }, String(change.summary || ''));
+          }))
+        ]));
+      }
+      if (warnings.length > 0) {
+        body.push(h('div', { className: 'dcp-planSection', 'data-plan-warnings': String(warnings.length) }, [
+          h('span', { className: 'dcp-planSectionTitle' }, t('planWarnings')),
+          h('ul', { className: 'dcp-plainList' }, warnings.map(function (line, index) {
+            return h('li', { key: String(index), className: 'dcp-warn dcp-warnItem' }, String(line));
+          }))
+        ]));
+      }
+      if (notes.length > 0) {
+        body.push(h('div', { className: 'dcp-planSection' }, [
+          h('span', { className: 'dcp-planSectionTitle' }, t('planNotes')),
+          h('ul', { className: 'dcp-plainList' }, notes.map(function (line, index) {
+            return h('li', { key: String(index), className: 'dcp-planLine dcp-note' }, String(line));
+          }))
+        ]));
+      }
+
+      var diskLines = would.files.concat(would.dirs);
+      body.push(h('div', { className: 'dcp-planSection', 'data-plan-disk': String(diskLines.length) }, [
+        h('span', { className: 'dcp-planSectionTitle' }, t('planDisk')),
+        diskLines.length === 0
+          ? h('span', { className: 'dcp-planLine dcp-note' }, t('planDiskNone'))
+          : h('ul', { className: 'dcp-plainList' }, diskLines.map(function (line, index) {
+              return h('li', { key: String(index), className: 'dcp-code dcp-planLine' }, line);
+            })),
+        h('span', { className: 'dcp-planLine dcp-note' }, fill(t('planDiskPatch'), {
+          n: would.patchLines, add: would.added, del: would.removed
+        }))
+      ]));
+
+      var lines = diffLines(plan.diff);
+      if (lines.length > 0) {
+        body.push(h('div', { className: 'dcp-planSection' }, [
+          h('span', { className: 'dcp-planSectionTitle' }, t('planDiff')),
+          h('div', { className: handlers.expanded ? 'dcp-diffBox dcp-diffOpen' : 'dcp-diffBox' }, h('pre', { className: 'dcp-diff' },
+            lines.map(function (line, index) {
+              var cls = line.kind === 'add' ? 'dcp-diffAdd'
+                : line.kind === 'del' ? 'dcp-diffDel'
+                : line.kind === 'hunk' ? 'dcp-diffHunk'
+                : line.kind === 'head' ? 'dcp-diffHead'
+                : '';
+              return h('span', { key: String(index), className: cls }, line.text + '\n');
+            }))),
+          h('button', {
+            type: 'button',
+            className: 'dcp-btn',
+            'data-action': 'toggle-diff',
+            onClick: handlers.onToggleDiff || function () {}
+          }, handlers.expanded ? t('planCollapse') : t('planExpand'))
+        ]));
+      }
+
+      var foot = h('div', { className: 'dcp-planFoot' }, [
+        h('button', {
+          type: 'button',
+          className: 'dcp-btn dcp-btnDisabled',
+          disabled: true,
+          'aria-disabled': 'true',
+          'data-action': 'apply',
+          title: t('planApplyOff')
+        }, t('planApply')),
+        h('span', { className: 'dcp-note' }, t('planApplyOff')),
+        command.length > 0
+          ? h('button', {
+              type: 'button',
+              className: 'dcp-btn',
+              'data-action': 'copy',
+              'data-command': command,
+              onClick: function () { handlers.onCopy(command); }
+            }, handlers.copied ? t('planCopied') : t('planCopy'))
+          : null
+      ]);
+
+      return h('div', { className: 'dcp-plan', 'data-plan': idempotent ? 'empty' : 'ready', 'data-preset': target.preset || request.preset || '' }, [head].concat(body).concat([foot]));
+    }
+
+    /**
      * The state-dependent body of the section, as a pure function.
      *
      * Split out from the component so the markup test can render any state
@@ -474,8 +888,21 @@ function injectStyle() {
      * @param onRetry - retry callback for the error block.
      * @returns child nodes below the header.
      */
-    function content(state, t, onRetry, layout, attach) {
+    function content(state, t, onRetry, layout, attach, actions) {
       var mode = layout === 'cards' ? 'cards' : 'table';
+      var handlers = actions || {};
+      var safeActions = {
+        onPlan: handlers.onPlan || function () {},
+        onDraft: handlers.onDraft || function () {},
+        draftOf: handlers.draftOf || function () { return ''; }
+      };
+      var planHandlers = {
+        onCopy: handlers.onCopy || function () {},
+        onToggleDiff: handlers.onToggleDiff || function () {},
+        onRetry: onRetry,
+        expanded: handlers.expanded === true,
+        copied: handlers.copied === true
+      };
       var head = [
         h('div', { className: 'dcp-head' }, [
           h('h2', { className: 'dcp-title' }, t('title')),
@@ -491,8 +918,10 @@ function injectStyle() {
       } else if (!state.model || !Array.isArray(state.model.presets) || state.model.presets.length === 0) {
         body.push(h('p', { className: 'dcp-empty' }, t('empty')));
       } else {
-        body.push(table(state.model, t, state.model.servers || null));
+        body.push(table(state.model, t, state.model.servers || null, safeActions));
       }
+      var planBlock = planPanel(state.plan || null, t, planHandlers);
+      if (planBlock !== null) body.push(planBlock);
       head.push(h('div', {
         className: 'dcp-body',
         'data-layout': mode,
@@ -522,6 +951,67 @@ function injectStyle() {
       var setLayout = layoutHook[1];
       var storeHook = React.useState(function () { return { node: null, observer: null }; });
       var store = storeHook[0];
+      // The plan is one block at the bottom of the section: the reader compares it
+      // with the table above instead of hunting for a panel per row.
+      var planHook = React.useState({ phase: 'idle', request: null, report: null, error: null });
+      var planState = planHook[0];
+      var setPlanState = planHook[1];
+      var draftsHook = React.useState({});
+      var drafts = draftsHook[0];
+      var setDrafts = draftsHook[1];
+      var diffHook = React.useState(false);
+      var diffExpanded = diffHook[0];
+      var setDiffExpanded = diffHook[1];
+      var copiedHook = React.useState(false);
+      var copied = copiedHook[0];
+      var setCopied = copiedHook[1];
+
+      /** Ask the Host for one plan and show whatever it answers. */
+      function requestPlan(preset, action, value) {
+        var request = { preset: String(preset), action: String(action), value: String(value || '') };
+        if (request.action === 'skill-grant' || request.action === 'skill-revoke' || request.action === 'skill-catalog') {
+          if (request.value.trim().length === 0) {
+            setPlanState({
+              phase: 'error',
+              request: request,
+              report: null,
+              error: { code: 'value-required', message: t('planValueRequired') }
+            });
+            return;
+          }
+        }
+        setDiffExpanded(false);
+        setCopied(false);
+        setPlanState({ phase: 'loading', request: request, report: null, error: null });
+        Promise.resolve(callPlan(ctx, request, overviewTimeoutMs)).then(function (answer) {
+          var read = unwrap(answer);
+          if (read.error) {
+            setPlanState({ phase: 'error', request: request, report: null, error: read.error });
+          } else {
+            setPlanState({ phase: 'ready', request: request, report: read.model, error: null });
+          }
+        }).catch(function (error) {
+          setPlanState({
+            phase: 'error',
+            request: request,
+            report: null,
+            error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) }
+          });
+        });
+      }
+
+      /** Copy the CLI command of the shown plan. Clipboard absence is not fatal. */
+      function copyCommand(command) {
+        try {
+          var clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null;
+          if (clipboard && typeof clipboard.writeText === 'function') {
+            Promise.resolve(clipboard.writeText(command)).catch(function () {});
+          }
+        } catch (error) {
+          /* A missing clipboard must not break the section. */
+        }
+        setCopied(true);
+      }
 
       React.useEffect(function () {
         if (props.layout === 'cards' || props.layout === 'table') return undefined;
@@ -584,8 +1074,9 @@ function injectStyle() {
         return function () { alive = false; };
       }, [bump]);
 
+      var viewState = { phase: state.phase, model: state.model, error: state.error, plan: planState };
       return h('div', { className: 'dcp', 'data-section': SECTION_ID },
-        content(state, t, function () {
+        content(viewState, t, function () {
           setState({ phase: 'loading', model: null, error: null });
           bump(function (value) { return value + 1; });
         }, layout, function (node) {
@@ -596,10 +1087,24 @@ function injectStyle() {
             var next = width <= CARD_BREAKPOINT_PX ? 'cards' : 'table';
             setLayout(function (current) { return current === next ? current : next; });
           }
+        }, {
+          onPlan: requestPlan,
+          onDraft: function (preset, value) {
+            setDrafts(function (current) {
+              var next = Object.assign({}, current);
+              next[preset] = value;
+              return next;
+            });
+          },
+          draftOf: function (preset) { return drafts[preset] || ''; },
+          onCopy: copyCommand,
+          onToggleDiff: function () { setDiffExpanded(function (value) { return value !== true; }); },
+          expanded: diffExpanded,
+          copied: copied
         }));
     }
 
-    return { CapabilitiesSection: CapabilitiesSection, content: content, css: CSS };
+    return { CapabilitiesSection: CapabilitiesSection, content: content, planPanel: planPanel, css: CSS };
   }
 
   // ────────────────────────── Node-side surface ──────────────────────────
@@ -612,6 +1117,12 @@ function injectStyle() {
     textsFor: textsFor,
     formatDate: formatDate,
     mcpStateKey: mcpStateKey,
+    mcpPlanAction: mcpPlanAction,
+    planCommand: planCommand,
+    diffLines: diffLines,
+    wouldWriteOf: wouldWriteOf,
+    isIdempotentPlan: isIdempotentPlan,
+    planActionKeys: PLAN_ACTION_KEYS,
     createCapabilities: createCapabilities,
     serializeTree: serializeTree
   };
@@ -639,6 +1150,15 @@ function injectStyle() {
     if (props['data-layout']) attrs.push('[data-layout=' + props['data-layout'] + ']');
     if (props.title) attrs.push('[title=' + props.title + ']');
     if (props.role) attrs.push('[role=' + props.role + ']');
+    if (props.disabled) attrs.push('[disabled]');
+    if (props['aria-disabled']) attrs.push('[aria-disabled=' + props['aria-disabled'] + ']');
+    if (props['data-action']) attrs.push('[data-action=' + props['data-action'] + ']');
+    if (props['data-plan']) attrs.push('[data-plan=' + props['data-plan'] + ']');
+    if (props['data-plan-badge']) attrs.push('[data-plan-badge=' + props['data-plan-badge'] + ']');
+    if (props['data-plan-warnings']) attrs.push('[data-plan-warnings=' + props['data-plan-warnings'] + ']');
+    if (props['data-plan-disk']) attrs.push('[data-plan-disk=' + props['data-plan-disk'] + ']');
+    if (props['data-skill-input']) attrs.push('[data-skill-input=' + props['data-skill-input'] + ']');
+    if (typeof props.value === 'string') attrs.push('[value=' + props.value + ']');
     var line = pad + '<' + type + attrs.join('') + '>\n';
     var kids = props.children;
     if (kids === undefined) kids = node.children;

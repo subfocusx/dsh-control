@@ -155,13 +155,14 @@ export function buildInvocation(
   };
 }
 
-/** Run the CLI and parse its JSON answer. */
-export function runCli(query: CliQuery, deps: BridgeDeps = {}): Promise<BridgeResult> {
-  const built = buildInvocation(query, deps);
-  if (!built.ok) return Promise.resolve(built);
-  const { invocation } = built;
+/** Run one resolved invocation and parse its JSON answer. */
+export function runInvocation(
+  invocation: CliInvocation,
+  label: string,
+  timeoutMs: number,
+  deps: BridgeDeps = {},
+): Promise<BridgeResult> {
   const spawnFn = deps.spawnFn ?? spawn;
-  const timeoutMs = deps.timeoutMs ?? CHECK_TIMEOUT_MS;
   const env = deps.env ?? process.env;
 
   return new Promise<BridgeResult>((resolve) => {
@@ -184,7 +185,7 @@ export function runCli(query: CliQuery, deps: BridgeDeps = {}): Promise<BridgeRe
         ok: false,
         error: {
           code: 'timeout',
-          message: `check не ответил за ${String(timeoutMs)} мс и был прерван`,
+          message: `${label} не ответил за ${String(timeoutMs)} мс и был прерван`,
           command: invocation.command,
         },
       });
@@ -201,7 +202,7 @@ export function runCli(query: CliQuery, deps: BridgeDeps = {}): Promise<BridgeRe
         ok: false,
         error: {
           code: 'spawn-failed',
-          message: `не удалось запустить check: ${(error as Error).message}`,
+          message: `не удалось запустить ${label}: ${(error as Error).message}`,
           command: invocation.command,
         },
       });
@@ -223,7 +224,7 @@ export function runCli(query: CliQuery, deps: BridgeDeps = {}): Promise<BridgeRe
         ok: false,
         error: {
           code: 'spawn-failed',
-          message: `не удалось запустить check: ${error.message}`,
+          message: `не удалось запустить ${label}: ${error.message}`,
           stderr,
           command: invocation.command,
         },
@@ -235,7 +236,7 @@ export function runCli(query: CliQuery, deps: BridgeDeps = {}): Promise<BridgeRe
           ok: false,
           error: {
             code: 'cli-exit',
-            message: `check завершился с кодом ${code === null ? 'null' : String(code)}`,
+            message: `${label} завершился с кодом ${code === null ? 'null' : String(code)}`,
             stderr,
             command: invocation.command,
             exitCode: code,
@@ -251,7 +252,7 @@ export function runCli(query: CliQuery, deps: BridgeDeps = {}): Promise<BridgeRe
           ok: false,
           error: {
             code: 'invalid-json',
-            message: `check напечатал не JSON: ${(error as Error).message}`,
+            message: `${label} напечатал не JSON: ${(error as Error).message}`,
             stderr,
             command: invocation.command,
             exitCode: code,
@@ -262,6 +263,13 @@ export function runCli(query: CliQuery, deps: BridgeDeps = {}): Promise<BridgeRe
       finish({ ok: true, report, invocation, stderr });
     });
   });
+}
+
+/** Run the CLI and parse its JSON answer. */
+export function runCli(query: CliQuery, deps: BridgeDeps = {}): Promise<BridgeResult> {
+  const built = buildInvocation(query, deps);
+  if (!built.ok) return Promise.resolve(built);
+  return runInvocation(built.invocation, 'check', deps.timeoutMs ?? CHECK_TIMEOUT_MS, deps);
 }
 
 /** Run `check` for the panel: the only entry point the Remote exposes. */
@@ -278,4 +286,164 @@ export function runCheckQuery(
     },
     deps,
   );
+}
+
+/* ------------------------------------------------------------------ plans */
+
+/**
+ * Actions the panel may plan, and nothing else.
+ *
+ * The client never builds an argv: it sends `(preset, action, value)` and the
+ * table below decides which CLI arguments those three strings become. A new
+ * action is therefore a deliberate edit here, not a payload the page can invent.
+ */
+export const PLAN_ACTIONS = [
+  'mcp-hidden',
+  'mcp-available',
+  'skill-grant',
+  'skill-revoke',
+  'skill-catalog',
+] as const;
+export type PlanAction = (typeof PLAN_ACTIONS)[number];
+
+/** Flags that turn a plan into a write; a plan request may never carry one. */
+export const WRITE_FLAGS = [
+  '--apply',
+  '--i-know',
+  '--force',
+  '--write',
+  '--commit',
+  '--yes',
+] as const;
+
+/** Preset ids are simple identifiers; anything else cannot name a preset. */
+const PRESET_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+export type PlanRequest = {
+  /** Preset id, as `check` reports it. */
+  preset: string;
+  /** One of {@link PLAN_ACTIONS}. */
+  action: string;
+  /** Skill name, directory or empty string, depending on the action. */
+  value: string;
+};
+
+/**
+ * Refuse a plan request that tries to write.
+ *
+ * Two things can carry a flag into the plan: the action string and the value
+ * string, because both end up in argv. Both are checked here, before a process
+ * exists, so the answer is `write-forbidden` and not a half-run command.
+ * @param request - the three wire strings.
+ * @returns an error, or `null` when the request is a pure plan.
+ */
+export function refuseWriteAttempt(request: {
+  preset: string;
+  action: string;
+  value: string;
+}): { code: string; message: string } | null {
+  for (const field of ['preset', 'action', 'value'] as const) {
+    const text = String(request[field] ?? '');
+    for (const flag of WRITE_FLAGS) {
+      if (text.includes(flag)) {
+        return {
+          code: 'write-forbidden',
+          message:
+            `панель планирует, но не пишет: поле "${field}" содержит write-флаг "${flag}". ` +
+            'Применение с бэкапом и откатом появится отдельным шагом, вместе с собственной проверкой прав',
+        };
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Map `(preset, action, value)` onto a plan-only argv.
+ *
+ * The result always carries `--format json` and never `--apply`, so the CLI
+ * answers the plan document the page draws.
+ */
+export function buildPlanInvocation(
+  request: PlanRequest,
+  deps: BridgeDeps = {},
+): { ok: true; invocation: CliInvocation } | BridgeFailure {
+  const refused = refuseWriteAttempt(request);
+  if (refused !== null) {
+    return {
+      ok: false,
+      error: { code: refused.code, message: refused.message, command: `plan ${request.action}` },
+    };
+  }
+  const preset = String(request.preset ?? '').trim();
+  if (!PRESET_PATTERN.test(preset)) {
+    return {
+      ok: false,
+      error: {
+        code: 'bad-preset',
+        message: `идентификатор пресета содержит недопустимые символы: "${preset}"`,
+        command: `plan ${request.action}`,
+      },
+    };
+  }
+  const action = String(request.action ?? '').trim();
+  if (!(PLAN_ACTIONS as readonly string[]).includes(action)) {
+    return {
+      ok: false,
+      error: {
+        code: 'action-not-allowed',
+        message: `панель умеет планировать только: ${PLAN_ACTIONS.join(', ')}; получено "${action}"`,
+        command: `plan ${action}`,
+      },
+    };
+  }
+  const value = String(request.value ?? '').trim();
+  const needsValue = action === 'skill-grant' || action === 'skill-revoke' || action === 'skill-catalog';
+  if (needsValue && value.length === 0) {
+    return {
+      ok: false,
+      error: {
+        code: 'value-required',
+        message:
+          action === 'skill-catalog'
+            ? 'для плана каталога нужен путь каталога'
+            : 'для плана скилла нужно имя скилла',
+        command: `plan ${action}`,
+      },
+    };
+  }
+
+  const located = resolveCliPath(deps);
+  if (!located.ok) return located;
+
+  const args: string[] = [];
+  if (action === 'mcp-hidden' || action === 'mcp-available') {
+    args.push('mcp', 'set', '--preset', preset, '--state', action === 'mcp-hidden' ? 'hidden' : 'available');
+  } else if (action === 'skill-catalog') {
+    args.push('skills', 'catalog', '--preset', preset, '--add', value);
+  } else if (action === 'skill-grant') {
+    args.push('skills', 'grant', '--preset', preset, '--skill', value);
+  } else {
+    args.push('skills', 'revoke', '--preset', preset, '--skill', value);
+  }
+  args.push('--format', 'json');
+
+  return {
+    ok: true,
+    invocation: {
+      cli: located.cli,
+      argv: args,
+      command: `node ${located.cli} ${args.join(' ')}`,
+    },
+  };
+}
+
+/** Wall-clock budget of one plan run: the CLI reads a profile, it does not gate. */
+export const PLAN_TIMEOUT_MS = 20_000;
+
+/** Run one plan and parse the plan document. */
+export function runPlanQuery(request: PlanRequest, deps: BridgeDeps = {}): Promise<BridgeResult> {
+  const built = buildPlanInvocation(request, deps);
+  if (!built.ok) return Promise.resolve(built);
+  return runInvocation(built.invocation, 'план', deps.timeoutMs ?? PLAN_TIMEOUT_MS, deps);
 }

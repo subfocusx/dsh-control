@@ -12,7 +12,7 @@ import path from 'node:path';
 import process from 'node:process';
 
 import type { EngineRun } from '../lib/compose.ts';
-import { unifiedDiff } from '../lib/diff.ts';
+import { planDiff, planReport } from '../lib/plan-report.ts';
 import { applyOps } from '../lib/ops.ts';
 import { resolveDshHome, type Env } from '../lib/paths.ts';
 import {
@@ -27,7 +27,7 @@ import {
   type GrantPlan,
   type SkillPlan,
 } from '../lib/skill-controls.ts';
-import { resolveWriteTarget, TargetError } from '../lib/target.ts';
+import { resolveReadTarget, resolveWriteTarget, TargetError } from '../lib/target.ts';
 import { applyManifest, latestManifest, markManifestApplied, readManifest, writeManifest, UndoError } from '../lib/undo.ts';
 import { validatePatch, type ValidationResult } from '../lib/validate.ts';
 import { commitPatch, sha256File } from '../lib/write.ts';
@@ -112,6 +112,22 @@ function writeRoots(profileDir: string, env: Env): string[] {
   return [profileDir, path.join(resolveDshHome(env), SKILL_POOL_ROOT)];
 }
 
+/**
+ * Resolve what the command may touch.
+ *
+ * A plan only reads, so it may look at the live profile — that is what the panel
+ * needs and it is honest: `readOnly:true` in the plan document means exactly
+ * that. `--apply` keeps the copy-only guard.
+ */
+function resolveTarget(options: Common, apply: boolean) {
+  const common = {
+    profile: options.profile,
+    ...(options.env === undefined ? {} : { env: options.env }),
+    targetCopy: options.targetCopy,
+  };
+  return apply ? resolveWriteTarget({ ...common, iKnow: options.iKnow === true }) : resolveReadTarget(common);
+}
+
 function applyCommon(options: Common, targetDir: string | null): {
   env: Env;
   apply: boolean;
@@ -137,12 +153,7 @@ export function runSkillsCatalog(options: SkillsCatalogOptions): number {
       throw new TargetError('NOTHING_TO_DO', 'нужен хотя бы один --add <dir> или --remove <dir>');
     }
 
-    const target = resolveWriteTarget({
-      profile: options.profile,
-      ...(options.env === undefined ? {} : { env: options.env }),
-      targetCopy: options.targetCopy,
-      iKnow: options.iKnow === true,
-    });
+    const target = resolveTarget(options, apply);
     const beforeText = fs.readFileSync(target.patchPath, 'utf8');
     const plan = planSkillCatalog({
       patchText: beforeText,
@@ -161,10 +172,7 @@ export function runSkillsCatalog(options: SkillsCatalogOptions): number {
       }
       return EXIT_USAGE;
     }
-    const diff = unifiedDiff(beforeText, applied.text, {
-      fromFile: `${target.patchPath} (current)`,
-      toFile: `${target.patchPath} (${apply ? 'new' : 'planned'})`,
-    });
+    const diff = planDiff(beforeText, applied.text, target.patchPath);
 
     const body = (): void => {
       writeOut(`preset        ${plan.preset}`);
@@ -181,24 +189,28 @@ export function runSkillsCatalog(options: SkillsCatalogOptions): number {
       if (format === 'json') {
         writeOut(
           JSON.stringify(
-            {
-              meta: { readOnly: false, command: 'skills catalog', dryRun: true },
-              applied: false,
-              changed: plan.changed,
+            planReport({
+              command: 'skills catalog',
               profile: options.profile,
-              target: target.patchPath,
+              patchPath: target.patchPath,
               live: target.live,
-              preset,
-              maskDir: plan.maskDir,
-              customSkillDirs: { before: plan.currentDirs, after: plan.nextDirs },
-              added: plan.added,
-              removed: plan.removed,
-              ops: applied.outcomes,
-              fileDiff: diff === '' ? null : diff,
+              target: {
+                preset,
+                action: 'skill-catalog',
+                maskDir: plan.maskDir,
+                add: plan.added,
+                remove: plan.removed,
+                customSkillDirs: { before: plan.currentDirs, after: plan.nextDirs },
+              },
+              changes: catalogChanges(plan),
+              diff,
               notes: plan.notes,
+              warnings: plan.warnings,
+              ops: applied.outcomes,
+              changed: plan.changed,
               sha256Before: target.sha256,
               sha256After: sha256File(target.patchPath),
-            },
+            }),
             null,
             2,
           ),
@@ -263,6 +275,8 @@ export function runSkillsCatalog(options: SkillsCatalogOptions): number {
         JSON.stringify(
           {
             meta: { readOnly: false, command: 'skills catalog', dryRun: false },
+            command: 'skills catalog',
+            readOnly: false,
             applied: plan.changed,
             changed: plan.changed,
             profile: options.profile,
@@ -345,6 +359,77 @@ function printSkillPlan(plan: SkillPlan): void {
   for (const note of plan.notes) writeOut(`note          ${note}`);
 }
 
+/**
+ * The `target` block of a skill plan: what the page needs to name the action.
+ * @param plan - a grant or revoke plan.
+ * @returns a plain object that goes into the plan document verbatim.
+ */
+export function skillTarget(plan: SkillPlan): Record<string, unknown> {
+  if (plan.command === 'grant') {
+    return {
+      preset: plan.preset,
+      action: 'skill-grant',
+      skill: plan.skill,
+      mode: plan.mode,
+      from: plan.source.origin,
+      source: plan.source.dir,
+      target: plan.target,
+      masked: plan.masked,
+      customSkillDirs: { before: plan.currentDirs, after: plan.nextDirs },
+    };
+  }
+  return {
+    preset: plan.preset,
+    action: 'skill-revoke',
+    skill: plan.skill,
+    stub: plan.stubPath,
+    masked: plan.stubExists,
+    customSkillDirs: { before: plan.currentDirs, after: plan.nextDirs },
+  };
+}
+
+/**
+ * One line per real consequence of a skill plan.
+ * @param plan - a grant or revoke plan.
+ * @returns change entries; empty when nothing changes.
+ */
+export function skillChanges(plan: SkillPlan): { kind: 'patch' | 'file' | 'dir'; summary: string }[] {
+  if (!plan.changed) return [];
+  const changes: { kind: 'patch' | 'file' | 'dir'; summary: string }[] = [];
+  if (plan.command === 'grant') {
+    if (plan.masked) changes.push({ kind: 'file', summary: `заглушка ${plan.maskStubDir ?? ''} снимается` });
+    if (plan.targetExists) {
+      changes.push({ kind: 'file', summary: `${plan.target} уже на месте: содержимое не перезаписывается` });
+    } else {
+      changes.push({
+        kind: plan.mode === 'link' ? 'file' : 'file',
+        summary:
+          plan.mode === 'link'
+            ? `симлинк ${plan.target} → ${plan.source.dir}`
+            : `копия ${plan.source.dir} → ${plan.target}`,
+      });
+    }
+    if (plan.dirsChanged) changes.push({ kind: 'patch', summary: 'customSkillDirs: путь пула пресета' });
+  } else {
+    changes.push({ kind: 'file', summary: `заглушка ${plan.stubPath} (скилл скрыт у пресета)` });
+    if (plan.dirsChanged) changes.push({ kind: 'patch', summary: 'customSkillDirs: каталог масок первым' });
+  }
+  return changes;
+}
+
+/** One line per real consequence of a catalog plan. */
+export function catalogChanges(plan: {
+  added: string[];
+  removed: string[];
+  changed: boolean;
+}): { kind: 'patch'; summary: string }[] {
+  if (!plan.changed) return [];
+  const changes: { kind: 'patch'; summary: string }[] = [];
+  for (const dir of plan.added) changes.push({ kind: 'patch', summary: `customSkillDirs += ${dir}` });
+  for (const dir of plan.removed) changes.push({ kind: 'patch', summary: `customSkillDirs -= ${dir}` });
+  return changes;
+}
+
 /** Shared tail of `grant`/`revoke`: gate, files, commit, manifest. */
 function commitSkillPlan(options: Common & { command: string }, context: {
   targetDir: string;
@@ -366,29 +451,52 @@ function commitSkillPlan(options: Common & { command: string }, context: {
     }
     return EXIT_USAGE;
   }
-  const diff = unifiedDiff(context.beforeText, applied.text, {
-    fromFile: `${context.patchPath} (current)`,
-    toFile: `${context.patchPath} (${context.apply ? 'new' : 'planned'})`,
-  });
+  const diff = planDiff(context.beforeText, applied.text, context.patchPath);
 
   if (!context.apply) {
     if (context.format === 'json') {
+      const files: string[] = [];
+      const dirs: string[] = [];
+      const walk = (from: string, to: string): void => {
+        for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+          const sourcePath = path.join(from, entry.name);
+          const targetPath = path.join(to, entry.name);
+          if (entry.isDirectory()) {
+            dirs.push(targetPath);
+            walk(sourcePath, targetPath);
+          } else if (entry.isFile()) {
+            files.push(targetPath);
+          }
+        }
+      };
+      for (const step of plan.steps) {
+        if (step.kind === 'mkdir') dirs.push(step.path);
+        else if (step.kind === 'write') files.push(step.path);
+        else if (step.kind === 'link') files.push(step.to);
+        else if (step.kind === 'copy') {
+          dirs.push(step.to);
+          walk(step.from, step.to);
+        }
+      }
       writeOut(
         JSON.stringify(
-          {
-            meta: { readOnly: false, command: options.command, dryRun: true },
-            applied: false,
-            changed: plan.changed,
+          planReport({
+            command: options.command,
             profile: options.profile,
-            target: context.patchPath,
+            patchPath: context.patchPath,
             live: context.live,
-            plan,
+            target: skillTarget(plan),
+            changes: skillChanges(plan),
+            diff,
+            notes: plan.notes,
+            warnings: plan.warnings,
             ops: applied.outcomes,
-            fileDiff: diff === '' ? null : diff,
-            steps: plan.steps,
+            files,
+            dirs,
+            changed: plan.changed,
             sha256Before: context.patchShaBefore,
             sha256After: sha256File(context.patchPath),
-          },
+          }),
           null,
           2,
         ),
@@ -463,6 +571,8 @@ function commitSkillPlan(options: Common & { command: string }, context: {
       JSON.stringify(
         {
           meta: { readOnly: false, command: options.command, dryRun: false },
+          command: options.command,
+          readOnly: false,
           applied: plan.changed,
           changed: plan.changed,
           profile: options.profile,
@@ -518,12 +628,7 @@ export function runSkillsGrant(options: SkillsGrantOptions): number {
     const mode = options.mode ?? 'copy';
     if (!isSkillMode(mode)) throw new TargetError('BAD_MODE', `неизвестный режим: "${mode}" (copy или link)`);
 
-    const target = resolveWriteTarget({
-      profile: options.profile,
-      ...(options.env === undefined ? {} : { env: options.env }),
-      targetCopy: options.targetCopy,
-      iKnow: options.iKnow === true,
-    });
+    const target = resolveTarget(options, apply);
     const beforeText = fs.readFileSync(target.patchPath, 'utf8');
     const plan: GrantPlan = planSkillGrant({
       patchText: beforeText,
@@ -565,12 +670,7 @@ export function runSkillsRevoke(options: SkillsRevokeOptions): number {
     const skill = (options.skill ?? '').trim();
     if (skill.length === 0) throw new TargetError('SKILL_REQUIRED', 'нужен --skill <name>');
 
-    const target = resolveWriteTarget({
-      profile: options.profile,
-      ...(options.env === undefined ? {} : { env: options.env }),
-      targetCopy: options.targetCopy,
-      iKnow: options.iKnow === true,
-    });
+    const target = resolveTarget(options, apply);
     const beforeText = fs.readFileSync(target.patchPath, 'utf8');
     const plan: RevokePlan = planSkillRevoke({
       patchText: beforeText,
