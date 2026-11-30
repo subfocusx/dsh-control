@@ -22,5 +22,8 @@
   ],
   "author": "subfocusx",
   "license": "MIT",
-  "private": false
+  "private": false,
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
 }
