@@ -1,0 +1,26 @@
+# dsh-tool-visibility profile patch layer — insert one loader entry for the
+# plugin package. The host half has no client code: it listens to
+# `agent/created`, reads the agent's composed preset and narrows that agent's
+# tool set through `agent.ctx.tools.restrict()`.
+#
+# HOW TO OVERRIDE
+# A profile patch row that names the same id REPLACES this entry's `config`
+# wholesale — the loader assigns the field, it does not deep-merge. So the
+# override only has to name what it changes, but it must repeat every policy
+# that has to survive. Example, in <profile>/cordis.patch.yml:
+#
+#   - id: tool-visibility
+#     config:
+#       policies:
+#         researcher:
+#           deny: ["mcp__*"]
+#         tester:
+#           deny: ["mcp__*"]
+#
+# The empty map below means "nothing masked": the plugin mounts and observes
+# `agent/created` but applies no restriction until a policy names a preset.
+- insert:
+    - id: tool-visibility
+      name: 'dsh-tool-visibility'
+      config:
+        policies: {}
