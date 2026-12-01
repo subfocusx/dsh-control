@@ -115,7 +115,9 @@ function findBody(node: unknown): Record<string, unknown> | undefined {
 function screen(layout?: string): { text: string; body: Record<string, unknown> } {
   const react = mountableReact();
   const { content } = Capabilities.createCapabilities(react);
-  const tree = content({ phase: 'ready', model: model(), error: null }, t, () => undefined, layout, null);
+  // The editor is the default screen; these tests are about the table, so the
+  // view is stated instead of assumed.
+  const tree = content({ phase: 'ready', model: model(), error: null, view: 'overview' }, t, () => undefined, layout, null);
   const body = findBody(tree);
   assert.ok(body, 'the section renders its measured body wrapper');
   return { text: Capabilities.serializeTree(tree), body };
@@ -201,9 +203,11 @@ test('the MCP cell shows short state words and keeps the long form in the toolti
   assert.match(text, /<span\.dcp-fact\[title=Скрыт политикой пресета\]>\s+Скрыт политикой/u);
   assert.match(text, /<details\.dcp-details\[title=Записи политики: \$mcp\]>\s+<summary>\s+Записи политики: 1/u);
   assert.match(text, /Выключено серверов: 1/u);
-  assert.match(text, /План…/u, 'the row offers one compact plan link');
-  // `План…` is an affordance on purpose; everything else must stay whole.
-  assert.doesNotMatch(text.replace(/План…/gu, ''), /…/u, 'nothing is elided with an ellipsis character');
+  assert.match(text, /\[data-action=configure-preset\]/u, 'the row offers one doorway into the editor');
+  assert.match(text, /Настроить/u, 'and it says what it opens');
+  assert.doesNotMatch(text, /План…/u, 'the row carries no plan link any more');
+  // Nothing in a row is elided with an ellipsis character.
+  assert.doesNotMatch(text, /…/u, 'nothing is elided with an ellipsis character');
 });
 
 test('the measured date and the declared line are separate single lines', () => {

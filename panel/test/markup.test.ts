@@ -224,7 +224,9 @@ test('the component itself renders the header before any data arrives', () => {
   const element = component.CapabilitiesSection({ ctx: { remote: {} }, t });
   const text = Capabilities.serializeTree(element);
   assert.match(text, /Возможности/);
-  assert.match(text, /Read-only/);
+  // The first screen after opening the section is the editor, and the badge says
+  // so: this view writes. The table keeps `Read-only` for its own tab.
+  assert.match(text, /Запись в профиль/u);
   assert.match(text, /Загрузка…/);
 });
 

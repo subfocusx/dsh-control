@@ -168,6 +168,34 @@ function text(tree: Tree): string {
   return Capabilities.serializeTree(tree);
 }
 
+/** Switch the section to the table: the editor is the default screen. */
+function openOverview(runtime: MiniRuntime): void {
+  const found = findClick(runtime.tree, (node) => node.props?.['data-action'] === 'view-overview');
+  assert.ok(found, 'the overview tab is on screen');
+  found.props.onClick();
+  runtime.commit();
+}
+
+/** Depth-first search for a node the click helper can use. */
+function findClick(
+  node: unknown,
+  match: (node: { props?: Record<string, unknown> }) => boolean,
+): { props: Record<string, unknown> & { onClick: () => void } } | undefined {
+  if (!node || typeof node !== 'object') return undefined;
+  const candidate = node as { props?: Record<string, unknown>; props?: { children?: unknown } };
+  const props = candidate.props;
+  if (props && match({ props }) && typeof props['onClick'] === 'function') {
+    return { props: props as Record<string, unknown> & { onClick: () => void } };
+  }
+  const children = props?.['children'];
+  const list = Array.isArray(children) ? children : children === undefined ? [] : [children];
+  for (const child of list) {
+    const hit = findClick(child, match);
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
+}
+
 test('a late answer still reaches the table', async () => {
   const { ctx, calls } = contextWith(async () => {
     await sleep(50);
@@ -183,6 +211,9 @@ test('a late answer still reaches the table', async () => {
   await sleep(80);
   runtime.commit();
 
+  // The editor is the default screen now; the table is one tab away and is still
+  // the place where the measured numbers live.
+  openOverview(runtime);
   const screen = text(runtime.tree);
   assert.doesNotMatch(screen, /Загрузка…/u, 'the loading line is gone');
   assert.match(screen, /chief/u, 'the preset row is rendered');
@@ -306,4 +337,44 @@ test('an unmounted section ignores a late answer', async () => {
 
   const slot = runtime.slots[0];
   assert.equal((slot.state as Record<string, unknown>).phase, 'loading', 'no state change after unmount');
+});
+
+test('the section opens on the editor, not on the table', async () => {
+  const { ctx } = contextWith(async () => ({ ok: true, value: { ok: true, value: model() } }));
+  const runtime = new MiniRuntime();
+  const { CapabilitiesSection } = Capabilities.createCapabilities(runtime.react, { overviewTimeoutMs: 500 });
+  runtime.render(CapabilitiesSection, { ctx, t });
+  runtime.commit();
+  await sleep(20);
+  runtime.commit();
+
+  const screen = text(runtime.tree);
+  assert.match(screen, /\[data-plan=editor\]/u, 'the editor is what the reader lands on');
+  assert.match(screen, /\[data-action=view-edit\]\[aria-selected=true\]/u);
+  assert.match(screen, /\[data-action=view-overview\]\[aria-selected=false\]/u);
+  assert.match(screen, /Запись в профиль/u, 'and the badge says it writes');
+  assert.doesNotMatch(screen, /\.dcp-table/u, 'the table waits on its own tab');
+});
+
+test('the row link in the table opens the editor on that preset', async () => {
+  const { ctx } = contextWith(async () => ({ ok: true, value: { ok: true, value: model() } }));
+  const runtime = new MiniRuntime();
+  const { CapabilitiesSection } = Capabilities.createCapabilities(runtime.react, { overviewTimeoutMs: 500 });
+  runtime.render(CapabilitiesSection, { ctx, t });
+  runtime.commit();
+  await sleep(20);
+  runtime.commit();
+
+  openOverview(runtime);
+  const link = findClick(runtime.tree, (node) => node.props?.['data-action'] === 'configure-preset');
+  assert.ok(link, 'the row carries a doorway');
+  assert.equal(link.props['data-configure-preset'], 'chief');
+  link.props.onClick();
+  runtime.commit();
+
+  const screen = text(runtime.tree);
+  assert.match(screen, /\[data-action=view-edit\]\[aria-selected=true\]/u, 'the click switched the view');
+  assert.match(screen, /\[data-plan=editor\]\[data-editor-preset=chief\]/u, 'and it carries the preset of that row');
+  assert.doesNotMatch(screen, /\.dcp-table/u);
+  assert.match(screen, /Запись в профиль/u, 'the badge follows the view');
 });

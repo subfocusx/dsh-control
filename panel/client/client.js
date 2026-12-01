@@ -68,22 +68,14 @@
     tokens: '{n} tokens',
     source: 'Source: {kind} on {host}',
     actions: 'Plan',
-    planOpen: 'Plan…',
-    planOpenHint: 'Plan: {action} for {preset}',
-    planPresetLabel: 'preset',
-    planActionLabel: 'action',
-    planValueLabel: 'value',
-    planValueDir: 'directory with skills',
-    planBuild: 'Build the plan',
-    planIdleTitle: 'Plan of changes',
-    planIdleHint: 'pick a preset and an action — the plan shows the diff and writes nothing',
     viewOverview: 'Overview',
     viewEdit: 'Configure',
+    configureRow: 'Configure',
+    configureRowHint: 'Open the switches for {preset}',
     editHint: 'pick a preset, flip the switches, apply the batch',
     editPresetLabel: 'preset',
     editMcpTitle: 'MCP',
     editMcpMaster: 'MCP available',
-    editServersTitle: 'servers',
     editServersExpand: 'per server',
     editServersEmpty: 'no MCP servers declared in this profile',
     editSkillsTitle: 'skills',
@@ -102,7 +94,6 @@
     editSkillsFilterAll: 'All',
     editSkillsFilterMasked: 'Masked',
     editSkillsNoneOn: 'none enabled',
-    editChanged: 'changed',
     editSummaryOn: 'will be enabled:',
     editSummaryOff: 'will be disabled:',
     editSummaryNone: 'no changes yet',
@@ -113,44 +104,12 @@
     editConfirmYes: 'Apply',
     editConfirmNo: 'Cancel',
     editResultTitle: 'Applied',
-    editResultIdle: 'nothing was changed',
     editBackup: 'backup',
     editSha: 'sha256',
     editCopyRollback: 'Copy rollback command',
     editCopied: 'copied',
     editRollbackHint: 'undo: dsh-control rollback --profile {profile}',
     editDiffTitle: 'show what will be written',
-    editDiffEmpty: 'nothing will be written',
-    editErrorReverted: 'the switches show the real state again',
-    planMcpHide: 'Plan: close access',
-    planMcpShow: 'Plan: open access',
-    planCatalog: 'Plan: catalogue',
-    planGrant: 'Plan: give',
-    planRevoke: 'Plan: take away',
-    skillName: 'skill name',
-    planTitle: 'Plan: {action} for {preset}',
-    planNoChanges: 'No changes',
-    planLoading: 'Building the plan…',
-    planDiff: 'Patch diff',
-    planNotes: 'Notes',
-    planWarnings: 'Warnings',
-    planChanges: 'What changes',
-    planDisk: 'Will appear on disk',
-    planDiskNone: 'nothing — only the patch changes',
-    planDiskPatch: 'patch lines: {n} (+{add} \u2212{del})',
-    planApply: 'Apply',
-    planApplyOff: 'applying arrives on the next step',
-    planCopy: 'Copy command',
-    planCopied: 'Command copied',
-    planExpand: 'expand',
-    planCollapse: 'collapse',
-    planValueRequired: 'Enter a skill name first',
-    planReadOnly: 'Plan only',
-    planActionMcpHidden: 'close MCP',
-    planActionMcpAvailable: 'open MCP',
-    planActionSkillGrant: 'give a skill',
-    planActionSkillRevoke: 'take a skill away',
-    planActionSkillCatalog: 'add a catalogue'
   };
 
   var UI_ru = {
@@ -188,22 +147,14 @@
     tokens: '{n} токенов',
     source: 'Источник: {kind} на {host}',
     actions: 'План',
-    planOpen: 'План…',
-    planOpenHint: 'План: {action} для {preset}',
-    planPresetLabel: 'пресет',
-    planActionLabel: 'действие',
-    planValueLabel: 'значение',
-    planValueDir: 'каталог со скиллами',
-    planBuild: 'Построить план',
-    planIdleTitle: 'План изменений',
-    planIdleHint: 'выбери пресет и действие — план покажет дифф, ничего не записывая',
     viewOverview: 'Обзор',
     viewEdit: 'Настроить',
+    configureRow: 'Настроить',
+    configureRowHint: 'Открыть тумблеры пресета {preset}',
     editHint: 'выбери пресет, переключи тумблеры, примени пачку',
     editPresetLabel: 'пресет',
     editMcpTitle: 'MCP',
     editMcpMaster: 'MCP доступен',
-    editServersTitle: 'серверы',
     editServersExpand: 'по серверам',
     editServersEmpty: 'в этом профиле нет объявленных MCP-серверов',
     editSkillsTitle: 'скиллы',
@@ -222,7 +173,6 @@
     editSkillsFilterAll: 'Все',
     editSkillsFilterMasked: 'Скрытые',
     editSkillsNoneOn: 'включённых нет',
-    editChanged: 'изменено',
     editSummaryOn: 'будет включено:',
     editSummaryOff: 'будет выключено:',
     editSummaryNone: 'изменений пока нет',
@@ -233,44 +183,12 @@
     editConfirmYes: 'Применить',
     editConfirmNo: 'Отмена',
     editResultTitle: 'Применено',
-    editResultIdle: 'ничего не изменено',
     editBackup: 'резервная копия',
     editSha: 'sha256',
     editCopyRollback: 'Скопировать команду отката',
     editCopied: 'скопировано',
     editRollbackHint: 'откат: dsh-control rollback --profile {profile}',
     editDiffTitle: 'показать, что запишется',
-    editDiffEmpty: 'записывать нечего',
-    editErrorReverted: 'тумблеры снова показывают фактическое состояние',
-    planMcpHide: 'План: закрыть доступ',
-    planMcpShow: 'План: открыть доступ',
-    planCatalog: 'План: каталог',
-    planGrant: 'План: дать',
-    planRevoke: 'План: отобрать',
-    skillName: 'имя скилла',
-    planTitle: 'План: {action} для {preset}',
-    planNoChanges: 'Изменений нет',
-    planLoading: 'Строю план…',
-    planDiff: 'Дифф патча',
-    planNotes: 'Примечания',
-    planWarnings: 'Предупреждения',
-    planChanges: 'Что изменится',
-    planDisk: 'На диске появится',
-    planDiskNone: 'ничего — меняется только патч',
-    planDiskPatch: 'строк патча: {n} (+{add} \u2212{del})',
-    planApply: 'Применить',
-    planApplyOff: 'применение появится на следующем шаге',
-    planCopy: 'Скопировать команду',
-    planCopied: 'Команда скопирована',
-    planExpand: 'раскрыть',
-    planCollapse: 'свернуть',
-    planValueRequired: 'Сначала введите имя скилла',
-    planReadOnly: 'Только план',
-    planActionMcpHidden: 'закрыть MCP',
-    planActionMcpAvailable: 'открыть MCP',
-    planActionSkillGrant: 'дать скилл',
-    planActionSkillRevoke: 'отобрать скилл',
-    planActionSkillCatalog: 'добавить каталог'
   };
 
   /** Dictionary for one active locale id; anything non-Russian reads English. */
@@ -390,8 +308,8 @@ function buildCss() {
   '.dcp-actions .dcp-btn{font-size:11px;padding:2px 8px;}',
   '.dcp-skillInput{width:100%;min-width:0;max-width:150px;font:inherit;font-size:11px;padding:2px 6px;border:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));border-radius:6px;background:transparent;color:inherit;}',
   // The row carries one compact link, so a row stays a row.
-  '.dcp-planLink{align-self:flex-start;margin-top:3px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:11px;text-decoration:underline;text-underline-offset:2px;cursor:pointer;opacity:.8;}',
-  '.dcp-planLink:hover,.dcp-planLink:focus-visible{opacity:1;}',
+  '.dcp-rowLink{align-self:flex-start;margin-top:3px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:11px;text-decoration:underline;text-underline-offset:2px;cursor:pointer;opacity:.8;}',
+  '.dcp-rowLink:hover,.dcp-rowLink:focus-visible{opacity:1;}',
   // The control strip of the plan block: preset, action, value, build.
   '.dcp-planCtl{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:0 0 10px;}',
   '.dcp-planCtlItem{display:flex;flex-direction:column;gap:2px;min-width:0;}',
@@ -479,41 +397,6 @@ function injectStyle() {
 
 
   /** Which plan actions the section may request; mirrors the Host whitelist. */
-  var PLAN_ACTION_KEYS = {
-    'mcp-hidden': 'planActionMcpHidden',
-    'mcp-available': 'planActionMcpAvailable',
-    'skill-grant': 'planActionSkillGrant',
-    'skill-revoke': 'planActionSkillRevoke',
-    'skill-catalog': 'planActionSkillCatalog'
-  };
-
-  /** The MCP plan action a preset needs, read from the state the table already shows. */
-  function mcpPlanAction(preset) {
-    return mcpStateKey(preset) === 'policyHidden' ? 'mcp-available' : 'mcp-hidden';
-  }
-
-  /**
-   * The CLI command that reproduces a plan by hand.
-   *
-   * Shown by the copy button and nothing else: the page itself never builds an
-   * argv, it sends `(preset, action, value)` to the Host.
-   * @param plan - the plan document.
-   * @returns a single-line command, or an empty string when the plan is unknown.
-   */
-  function planCommand(plan) {
-    if (!plan || typeof plan !== 'object') return '';
-    var target = plan.target || {};
-    var preset = target.preset || '';
-    var value = target.skill || (Array.isArray(target.add) ? target.add[0] : '') || '';
-    var action = target.action || '';
-    if (action === 'mcp-hidden') return 'dsh-control mcp set --preset ' + preset + ' --state hidden';
-    if (action === 'mcp-available') return 'dsh-control mcp set --preset ' + preset + ' --state available';
-    if (action === 'skill-catalog') return 'dsh-control skills catalog --preset ' + preset + ' --add ' + value;
-    if (action === 'skill-grant') return 'dsh-control skills grant --preset ' + preset + ' --skill ' + value;
-    if (action === 'skill-revoke') return 'dsh-control skills revoke --preset ' + preset + ' --skill ' + value;
-    return '';
-  }
-
   /**
    * Split a unified diff into display lines.
    *
@@ -531,28 +414,6 @@ function injectStyle() {
       if (line.charAt(0) === '-') return { kind: 'del', text: line };
       return { kind: 'context', text: line };
     });
-  }
-
-  /**
-   * What a plan claims will appear on disk, as plain strings for the page.
-   * @param plan - the plan document.
-   * @returns `{files, dirs, patchLines, added, removed}`; empty lists when absent.
-   */
-  function wouldWriteOf(plan) {
-    var would = (plan && plan.wouldWrite) || {};
-    return {
-      files: Array.isArray(would.files) ? would.files : [],
-      dirs: Array.isArray(would.dirs) ? would.dirs : [],
-      patchLines: typeof would.patchLines === 'number' ? would.patchLines : 0,
-      added: typeof would.added === 'number' ? would.added : 0,
-      removed: typeof would.removed === 'number' ? would.removed : 0
-    };
-  }
-
-  /** True when a plan document says nothing will change. */
-  function isIdempotentPlan(plan) {
-    if (!plan || typeof plan !== 'object') return false;
-    return plan.idempotent === true || (!plan.diff && plan.idempotent !== false);
   }
 
   /**
@@ -883,23 +744,22 @@ function injectStyle() {
      * The one action a row carries: a compact link that opens the plan block for
      * this preset.
      *
-     * The matrix of actions lives in the block itself, not in the row: a row that
-     * held an input and three buttons grew to ~250 px and stopped being a row.
+     * The row carries no plan and no selectors: it is a doorway into the editor
+     * for that one preset, which is where every switch lives.
      * @param preset - screen row of one preset.
      * @param t - translator.
-     * @param actions - `{onOpen}` handler.
+     * @param actions - `{onConfigurePreset}` handler.
      * @returns the link node.
      */
-    function planLink(preset, t, actions) {
-      var action = mcpPlanAction(preset);
+    function configureLink(preset, t, actions) {
       return h('button', {
         type: 'button',
-        className: 'dcp-planLink',
-        'data-action': 'open-plan',
-        'data-plan-open': String(preset.id),
-        title: fill(t('planOpenHint'), { action: t(PLAN_ACTION_KEYS[action]), preset: preset.id }),
-        onClick: function () { actions.onOpen(preset.id); }
-      }, t('planOpen'));
+        className: 'dcp-rowLink',
+        'data-action': 'configure-preset',
+        'data-configure-preset': String(preset.id),
+        title: fill(t('configureRowHint'), { preset: preset.id }),
+        onClick: function () { actions.onConfigurePreset(preset.id); }
+      }, t('configureRow'));
     }
 
     function table(model, t, servers, actions) {
@@ -922,7 +782,7 @@ function injectStyle() {
               presetCell(preset, t),
               cell(t('colTools'), toolsValue(preset, t), 'dcp-num'),
               cell(t('colSkills'), skillsValue(preset, t), 'dcp-num'),
-              cell(t('colMcp'), mcpValue(preset, t, servers).concat([planLink(preset, t, actions)]))
+              cell(t('colMcp'), mcpValue(preset, t, servers).concat([configureLink(preset, t, actions)]))
             ]);
           }))
         ])
@@ -939,93 +799,6 @@ function injectStyle() {
           h('span', { className: 'dcp-code' }, String(error.stderr))
         ]) : null,
         h('button', { type: 'button', className: 'dcp-btn', onClick: onRetry }, t('retry'))
-      ]);
-    }
-
-    /**
-     * The action choices of one preset, in the order the block offers them.
-     *
-     * The MCP entry is always the *opposite* of the state the table shows, so the
-     * reader never picks a no-op by accident: a hidden preset offers "открыть",
-     * everything else offers "закрыть".
-     * @param preset - screen row, or `null` when the preset is unknown.
-     * @returns `[{value, label, needsValue}]`.
-     */
-    function planActionOptions(preset) {
-      var mcp = mcpPlanAction(preset || {});
-      return [
-        { value: mcp, label: mcp === 'mcp-hidden' ? 'planMcpHide' : 'planMcpShow', needsValue: false },
-        { value: 'skill-catalog', label: 'planCatalog', needsValue: true },
-        { value: 'skill-grant', label: 'planGrant', needsValue: true },
-        { value: 'skill-revoke', label: 'planRevoke', needsValue: true }
-      ];
-    }
-
-    /**
-     * The control strip of the plan block: preset, action, value, build.
-     *
-     * The controls are plain nodes with `data-` hooks; the component owns the
-     * draft state, the block only renders it. Nothing here builds an argv: the
-     * block sends `(preset, action, value)` and the Host decides the rest.
-     * @param draft - `{preset, action, value}`.
-     * @param presets - screen rows, for the preset selector.
-     * @param t - translator.
-     * @param handlers - `{onSelectPreset, onSelectAction, onValue, onBuild}`.
-     * @returns the strip node.
-     */
-    function planControls(draft, presets, t, handlers) {
-      var list = Array.isArray(presets) ? presets : [];
-      var current = list.filter(function (row) { return row && row.id === draft.preset; })[0] || null;
-      var options = planActionOptions(current);
-      var chosen = options.filter(function (option) { return option.value === draft.action; })[0] || options[0];
-      return h('div', { className: 'dcp-planCtl' }, [
-        h('label', { className: 'dcp-planCtlItem' }, [
-          h('span', { className: 'dcp-planCtlLabel' }, t('planPresetLabel')),
-          h('select', {
-            className: 'dcp-select',
-            'data-plan-select': 'preset',
-            value: draft.preset,
-            onChange: function (event) {
-              handlers.onSelectPreset(event && event.target ? event.target.value : draft.preset);
-            }
-          }, list.map(function (row) {
-            return h('option', { key: String(row.id), value: String(row.id), selected: row.id === draft.preset }, String(row.id));
-          }))
-        ]),
-        h('label', { className: 'dcp-planCtlItem' }, [
-          h('span', { className: 'dcp-planCtlLabel' }, t('planActionLabel')),
-          h('select', {
-            className: 'dcp-select',
-            'data-plan-select': 'action',
-            value: chosen.value,
-            onChange: function (event) {
-              handlers.onSelectAction(event && event.target ? event.target.value : chosen.value);
-            }
-          }, options.map(function (option) {
-            return h('option', { key: option.value, value: option.value, selected: option.value === chosen.value }, t(option.label));
-          }))
-        ]),
-        chosen.needsValue
-          ? h('label', { className: 'dcp-planCtlItem dcp-planCtlWide' }, [
-              h('span', { className: 'dcp-planCtlLabel' }, t('planValueLabel')),
-              h('input', {
-                type: 'text',
-                className: 'dcp-input',
-                'data-plan-input': 'value',
-                placeholder: t(chosen.value === 'skill-catalog' ? 'planValueDir' : 'skillName'),
-                value: draft.value,
-                onChange: function (event) {
-                  handlers.onValue(event && event.target ? event.target.value : draft.value);
-                }
-              })
-            ])
-          : null,
-        h('button', {
-          type: 'button',
-          className: 'dcp-btn dcp-planBuild',
-          'data-action': 'build-plan',
-          onClick: function () { handlers.onBuild(draft); }
-        }, t('planBuild'))
       ]);
     }
 
@@ -1150,7 +923,6 @@ function injectStyle() {
         h('select', {
           id: 'dcp-edit-preset',
           className: 'dcp-select',
-          'data-plan-select': 'preset',
           'data-edit-select': 'preset',
           value: editorState.preset || '',
           onChange: function (event) { handlers.onEditorPreset(event.target.value); }
@@ -1350,7 +1122,7 @@ function injectStyle() {
         changed.on.length > 0 || changed.off.length > 0
           ? h('button', {
             type: 'button',
-            className: 'dcp-planLink',
+            className: 'dcp-rowLink',
             'data-action': 'reset-edit',
             onClick: function () { handlers.onReset(); }
           }, t('editConfirmNo'))
@@ -1390,7 +1162,7 @@ function injectStyle() {
             }, t('editConfirmYes')),
             h('button', {
               type: 'button',
-              className: 'dcp-planLink',
+              className: 'dcp-rowLink',
               'data-action': 'cancel-edit',
               onClick: function () { handlers.onCancelConfirm(); }
             }, t('editConfirmNo'))
@@ -1417,7 +1189,7 @@ function injectStyle() {
           ]),
           h('button', {
             type: 'button',
-            className: 'dcp-planLink',
+            className: 'dcp-rowLink',
             'data-action': 'copy-rollback',
             'data-rollback-command': command,
             onClick: function () { handlers.onCopyRollback(command); }
@@ -1428,176 +1200,6 @@ function injectStyle() {
       return blocks;
     }
 
-    /**
-     * One plan, drawn from the plan document alone.
-     *
-     * Everything here is a restatement of what the Host answered: the title names
-     * the action and the preset, the diff is shown verbatim (monospace, `+`/`-`
-     * coloured, height-limited until expanded), notes and warnings are separate
-     * lines, and `wouldWrite` is spelled out so the size of the change is visible
-     * before anything is written.
-     *
-     * The `Применить` button is deliberately **disabled**: applying arrives on the
-     * next step, together with its own backup/rollback path and its own checks.
-     * @param planState - `{phase, request, report, error}`.
-     * @param t - translator.
-     * @param handlers - `{onCopy, onToggleDiff}` and the current `expanded` flag.
-     * @returns the plan block, or `null` before the first plan.
-     */
-    function planPanel(planState, t, handlers) {
-      var idle = !planState || planState.phase === 'idle' || planState.phase === undefined;
-      if (idle) {
-        // The entry into planning must exist before any click: a collapsed block
-        // with the controls and one line of instruction.
-        var idlePresets = handlers.presets || [];
-        var firstRow = idlePresets.length > 0 ? idlePresets[0] : null;
-        var idleDraft = (planState && planState.draft) || {
-          preset: firstRow ? String(firstRow.id) : '',
-          action: firstRow ? mcpPlanAction(firstRow) : 'mcp-hidden',
-          value: ''
-        };
-        return h('div', {
-          className: 'dcp-plan dcp-planIdle',
-          'data-plan': 'idle',
-          ref: handlers.attachPlan || null
-        }, [
-          h('div', { className: 'dcp-planHead' }, [
-            h('h3', { className: 'dcp-planTitle' }, t('planIdleTitle')),
-            h('span', { className: 'dcp-badge' }, t('planReadOnly'))
-          ]),
-          planControls(idleDraft, idlePresets, t, handlers),
-          h('p', { className: 'dcp-planHint' }, t('planIdleHint'))
-        ]);
-      }
-      var request = planState.request || {};
-      var draft = planState.draft || { preset: request.preset || '', action: request.action || '', value: request.value || '' };
-      var ctl = planControls(draft, handlers.presets, t, handlers);
-      var actionKey = PLAN_ACTION_KEYS[request.action] || '';
-      var title = fill(t('planTitle'), {
-        action: actionKey ? t(actionKey) : String(request.action || ''),
-        preset: String(request.preset || '')
-      });
-
-      if (planState.phase === 'loading') {
-        return h('div', { className: 'dcp-plan', 'data-plan': 'loading', ref: handlers.attachPlan || null }, [
-          h('div', { className: 'dcp-planHead' }, h('h3', { className: 'dcp-planTitle' }, title)),
-          ctl,
-          h('p', { className: 'dcp-sub' }, t('planLoading'))
-        ]);
-      }
-
-      if (planState.phase === 'error') {
-        return h('div', { className: 'dcp-plan', 'data-plan': 'error', ref: handlers.attachPlan || null }, [
-          h('div', { className: 'dcp-planHead' }, h('h3', { className: 'dcp-planTitle' }, title)),
-          ctl,
-          errorBlock(planState.error || {}, t, handlers.onRetry || function () {})
-        ]);
-      }
-
-      var plan = planState.report || {};
-      var target = plan.target || {};
-      var idempotent = isIdempotentPlan(plan);
-      var would = wouldWriteOf(plan);
-      var warnings = Array.isArray(plan.warnings) ? plan.warnings : [];
-      var notes = Array.isArray(plan.notes) ? plan.notes : [];
-      var changes = Array.isArray(plan.changes) ? plan.changes : [];
-      var command = planCommand(plan);
-
-      var head = h('div', { className: 'dcp-planHead' }, [
-        h('h3', { className: 'dcp-planTitle' }, title),
-        h('span', { className: 'dcp-badge' }, t('planReadOnly')),
-        idempotent ? h('span', { className: 'dcp-badge dcp-badgeEmpty', 'data-plan-badge': 'idempotent' }, t('planNoChanges')) : null
-      ]);
-
-      var body = [];
-      if (changes.length > 0) {
-        body.push(h('div', { className: 'dcp-planSection' }, [
-          h('span', { className: 'dcp-planSectionTitle' }, t('planChanges')),
-          h('ul', { className: 'dcp-plainList' }, changes.map(function (change, index) {
-            return h('li', { key: String(index), className: 'dcp-planLine' }, String(change.summary || ''));
-          }))
-        ]));
-      }
-      if (warnings.length > 0) {
-        body.push(h('div', { className: 'dcp-planSection', 'data-plan-warnings': String(warnings.length) }, [
-          h('span', { className: 'dcp-planSectionTitle' }, t('planWarnings')),
-          h('ul', { className: 'dcp-plainList' }, warnings.map(function (line, index) {
-            return h('li', { key: String(index), className: 'dcp-warn dcp-warnItem' }, String(line));
-          }))
-        ]));
-      }
-      if (notes.length > 0) {
-        body.push(h('div', { className: 'dcp-planSection' }, [
-          h('span', { className: 'dcp-planSectionTitle' }, t('planNotes')),
-          h('ul', { className: 'dcp-plainList' }, notes.map(function (line, index) {
-            return h('li', { key: String(index), className: 'dcp-planLine dcp-note' }, String(line));
-          }))
-        ]));
-      }
-
-      var diskLines = would.files.concat(would.dirs);
-      body.push(h('div', { className: 'dcp-planSection', 'data-plan-disk': String(diskLines.length) }, [
-        h('span', { className: 'dcp-planSectionTitle' }, t('planDisk')),
-        diskLines.length === 0
-          ? h('span', { className: 'dcp-planLine dcp-note' }, t('planDiskNone'))
-          : h('ul', { className: 'dcp-plainList' }, diskLines.map(function (line, index) {
-              return h('li', { key: String(index), className: 'dcp-code dcp-planLine' }, line);
-            })),
-        h('span', { className: 'dcp-planLine dcp-note' }, fill(t('planDiskPatch'), {
-          n: would.patchLines, add: would.added, del: would.removed
-        }))
-      ]));
-
-      var lines = diffLines(plan.diff);
-      if (lines.length > 0) {
-        body.push(h('div', { className: 'dcp-planSection' }, [
-          h('span', { className: 'dcp-planSectionTitle' }, t('planDiff')),
-          h('div', { className: handlers.expanded ? 'dcp-diffBox dcp-diffOpen' : 'dcp-diffBox' }, h('pre', { className: 'dcp-diff' },
-            lines.map(function (line, index) {
-              var cls = line.kind === 'add' ? 'dcp-diffAdd'
-                : line.kind === 'del' ? 'dcp-diffDel'
-                : line.kind === 'hunk' ? 'dcp-diffHunk'
-                : line.kind === 'head' ? 'dcp-diffHead'
-                : '';
-              return h('span', { key: String(index), className: cls }, line.text + '\n');
-            }))),
-          h('button', {
-            type: 'button',
-            className: 'dcp-btn',
-            'data-action': 'toggle-diff',
-            onClick: handlers.onToggleDiff || function () {}
-          }, handlers.expanded ? t('planCollapse') : t('planExpand'))
-        ]));
-      }
-
-      var foot = h('div', { className: 'dcp-planFoot' }, [
-        h('button', {
-          type: 'button',
-          className: 'dcp-btn dcp-btnDisabled',
-          disabled: true,
-          'aria-disabled': 'true',
-          'data-action': 'apply',
-          title: t('planApplyOff')
-        }, t('planApply')),
-        h('span', { className: 'dcp-note' }, t('planApplyOff')),
-        command.length > 0
-          ? h('button', {
-              type: 'button',
-              className: 'dcp-btn',
-              'data-action': 'copy',
-              'data-command': command,
-              onClick: function () { handlers.onCopy(command); }
-            }, handlers.copied ? t('planCopied') : t('planCopy'))
-          : null
-      ]);
-
-      return h('div', {
-        className: 'dcp-plan',
-        'data-plan': idempotent ? 'empty' : 'ready',
-        'data-preset': target.preset || request.preset || '',
-        ref: handlers.attachPlan || null
-      }, [head, ctl].concat(body).concat([foot]));
-    }
 
     /**
      * Handlers the markup may ask for, with nothing lost in between.
@@ -1645,21 +1247,6 @@ function injectStyle() {
     function content(state, t, onRetry, layout, attach, actions) {
       var mode = layout === 'cards' ? 'cards' : 'table';
       var handlers = handlerPassthrough(actions);
-      // Only the values the block derives from the screen state are added here;
-      // every callback travels through untouched.
-      var planHandlers = handlerPassthrough({
-        onRetry: onRetry,
-        onCopy: handlers.onCopy,
-        onToggleDiff: handlers.onToggleDiff,
-        onSelectPreset: handlers.onSelectPreset,
-        onSelectAction: handlers.onSelectAction,
-        onValue: handlers.onValue,
-        onBuild: handlers.onBuild,
-        attachPlan: handlers.attachPlan,
-        presets: state && state.model && Array.isArray(state.model.presets) ? state.model.presets : [],
-        expanded: handlers.expanded === true,
-        copied: handlers.copied === true
-      });
       var view = state.view === 'edit' ? 'edit' : 'overview';
       var head = [
         h('div', { className: 'dcp-head' }, [
@@ -1719,10 +1306,6 @@ function injectStyle() {
       } else {
         body.push(table(state.model, t, state.model.servers || null, handlers));
       }
-      if (view !== 'edit') {
-        var planBlock = planPanel(state.plan || null, t, planHandlers);
-        if (planBlock !== null) body.push(planBlock);
-      }
       head.push(h('div', {
         className: 'dcp-body',
         'data-layout': mode,
@@ -1752,122 +1335,26 @@ function injectStyle() {
       var setLayout = layoutHook[1];
       var storeHook = React.useState(function () { return { node: null, observer: null }; });
       var store = storeHook[0];
-      // The plan is one block at the bottom of the section: the reader compares it
-      // with the table above instead of hunting for a panel per row.
-      var planHook = React.useState({ phase: 'idle', request: null, report: null, error: null });
-      var planState = planHook[0];
-      var setPlanState = planHook[1];
-      // The block's own form: which preset, which action, which value. It is
-      // separate from the answer, so a reader can retarget the plan without
-      // losing the one already shown.
-      var draftHook = React.useState(null);
-      var draft = draftHook[0];
-      var setDraft = draftHook[1];
-      var planNodeHook = React.useState({ node: null });
-      var planNode = planNodeHook[0];
-      var diffHook = React.useState(false);
-      var diffExpanded = diffHook[0];
-      var setDiffExpanded = diffHook[1];
-      var copiedHook = React.useState(false);
-      var copied = copiedHook[0];
-      var setCopied = copiedHook[1];
-      // Which screen the section shows. The editor is a state of its own: it
-      // remembers the preset and every switch the reader moved, so switching back
-      // to the table and returning does not lose the batch.
-      var viewHook = React.useState('overview');
+      // Which screen the section shows. The editor is the primary one: it is where
+      // a preset is actually changed, and the table is the reference next to it.
+      // The choice survives switching screens; a reload lands in the editor again.
+      var viewHook = React.useState('edit');
       var viewName = viewHook[0];
       var setViewName = viewHook[1];
       var editorHook = React.useState(null);
       var editor = editorHook[0];
       var setEditor = editorHook[1];
+      var editorNodeHook = React.useState({ node: null });
+      var editorNode = editorNodeHook[0];
 
-      /** Scroll the plan block into view once it has rendered. */
-      function revealPlan() {
-        var run = function () {
-          var node = planNode.node;
-          if (node && typeof node.scrollIntoView === 'function') {
-            node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          }
-        };
-        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
-        else setTimeout(run, 0);
-      }
-
-      /** The rows the plan block offers, in the order the table shows them. */
-      function planPresets() {
+      /** The rows of the current read, in table order. */
+      function listedPresets() {
         return state && state.model && Array.isArray(state.model.presets) ? state.model.presets : [];
-      }
-
-      /** The action a row suggests: the opposite of what its cell shows. */
-      function suggestedAction(presetId) {
-        var row = planPresets().filter(function (item) { return item && item.id === presetId; })[0] || null;
-        return mcpPlanAction(row || {});
-      }
-
-      /**
-       * Open the plan block for one preset and immediately build the plan it
-       * suggests, so a click on the row is the whole gesture.
-       */
-      function openPlan(presetId) {
-        var next = { preset: String(presetId), action: suggestedAction(presetId), value: '' };
-        setDraft(next);
-        requestPlan(next.preset, next.action, next.value);
-      }
-
-      /** Ask the Host for one plan and show whatever it answers. */
-      function requestPlan(preset, action, value) {
-        var request = { preset: String(preset), action: String(action), value: String(value || '') };
-        if (request.action === 'skill-grant' || request.action === 'skill-revoke' || request.action === 'skill-catalog') {
-          if (request.value.trim().length === 0) {
-            setPlanState({
-              phase: 'error',
-              request: request,
-              report: null,
-              error: { code: 'value-required', message: t('planValueRequired') }
-            });
-            return;
-          }
-        }
-        setDiffExpanded(false);
-        setCopied(false);
-        setPlanState({ phase: 'loading', request: request, report: null, error: null });
-        Promise.resolve(callPlan(ctx, request, overviewTimeoutMs)).then(function (answer) {
-          var read = unwrap(answer);
-          if (read.error) {
-            setPlanState({ phase: 'error', request: request, report: null, error: read.error });
-          } else {
-            setPlanState({ phase: 'ready', request: request, report: read.model, error: null });
-          }
-          // The settings container scrolls; the plan lives at the bottom, so a
-          // click on a row must bring it into view or it looks like nothing
-          // happened.
-          revealPlan();
-        }).catch(function (error) {
-          setPlanState({
-            phase: 'error',
-            request: request,
-            report: null,
-            error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) }
-          });
-        });
-      }
-
-      /** Copy the CLI command of the shown plan. Clipboard absence is not fatal. */
-      function copyCommand(command) {
-        try {
-          var clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null;
-          if (clipboard && typeof clipboard.writeText === 'function') {
-            Promise.resolve(clipboard.writeText(command)).catch(function () {});
-          }
-        } catch (error) {
-          /* A missing clipboard must not break the section. */
-        }
-        setCopied(true);
       }
 
       /** The preset the editor starts on: chief when it exists, else the first. */
       function defaultPreset() {
-        var presets = planPresets();
+        var presets = listedPresets();
         var chief = presets.filter(function (item) { return item && item.id === 'chief'; })[0];
         return chief ? 'chief' : presets.length > 0 ? presets[0].id : '';
       }
@@ -1899,7 +1386,7 @@ function injectStyle() {
        * @returns the same state with `changed` and `mcpChanged` filled in.
        */
       function summarize(draft) {
-        var presets = planPresets();
+        var presets = listedPresets();
         var row = presets.filter(function (item) { return item && item.id === draft.preset; })[0] || null;
         var facts = row && row.editor ? row.editor : { deny: [], skills: [] };
         var changed = summarizeBatch(draft, facts);
@@ -2057,10 +1544,7 @@ function injectStyle() {
         error: state.error,
         view: viewName,
         editor: shownEditor,
-        editDiff: shownEditor.editDiff || null,
-        plan: planState === null
-          ? null
-          : Object.assign({}, planState, { draft: draft || planState.draft || null })
+        editDiff: shownEditor.editDiff || null
       };
       return h('div', { className: 'dcp', 'data-section': SECTION_ID },
         content(viewState, t, function () {
@@ -2075,47 +1559,26 @@ function injectStyle() {
             setLayout(function (current) { return current === next ? current : next; });
           }
         }, {
-          onOpen: openPlan,
-          onSelectPreset: function (presetId) {
-            setDraft(function (current) {
-              var base = current || { preset: '', action: '', value: '' };
-              var keep = /^skill-/u.test(base.action);
-              return {
-                preset: String(presetId),
-                action: keep ? base.action : suggestedAction(presetId),
-                value: keep ? base.value : ''
-              };
-            });
+          onConfigurePreset: function (presetId) {
+            // The row is a doorway: switch to the editor on that preset, ask for a
+            // plan of the empty batch (read-only) and bring the editor into view.
+            // Nothing is written by any of this.
+            setViewName('edit');
+            editorPlanState.token += 1;
+            setEditor(freshEditor(presetId));
+            var node = editorNode.node;
+            if (node && typeof node.scrollIntoView === 'function') {
+              node.scrollIntoView({ block: 'start', inline: 'nearest' });
+            }
           },
-          onSelectAction: function (action) {
-            setDraft(function (current) {
-              var base = current || { preset: '', action: '', value: '' };
-              return { preset: base.preset, action: String(action), value: /^skill-/u.test(action) ? base.value : '' };
-            });
-          },
-          onValue: function (value) {
-            setDraft(function (current) {
-              var base = current || { preset: '', action: '', value: '' };
-              return { preset: base.preset, action: base.action, value: String(value) };
-            });
-          },
-          onBuild: function (form) {
-            if (!form) return;
-            setDraft(form);
-            requestPlan(form.preset, form.action, form.value);
-          },
-          attachPlan: function (node) {
-            planNode.node = node;
-          },
-          onCopy: copyCommand,
-          onToggleDiff: function () { setDiffExpanded(function (value) { return value !== true; }); },
-          expanded: diffExpanded,
-          copied: copied,
           onView: function (next) {
             setViewName(next === 'edit' ? 'edit' : 'overview');
             if (next === 'edit' && (editor === null || editor === undefined)) {
               setEditor(freshEditor(defaultPreset()));
             }
+          },
+          attachEditor: function (node) {
+            editorNode.node = node;
           },
           onEditorPreset: function (presetId) {
             // A new preset means new facts: the switches start from them again,
@@ -2224,7 +1687,6 @@ function injectStyle() {
     return {
       CapabilitiesSection: CapabilitiesSection,
       content: content,
-      planPanel: planPanel,
       editorPanel: editorPanel,
       callEdit: callEdit,
       summarizeBatch: summarizeBatch,
@@ -2244,12 +1706,7 @@ function injectStyle() {
     textsFor: textsFor,
     formatDate: formatDate,
     mcpStateKey: mcpStateKey,
-    mcpPlanAction: mcpPlanAction,
-    planCommand: planCommand,
     diffLines: diffLines,
-    wouldWriteOf: wouldWriteOf,
-    isIdempotentPlan: isIdempotentPlan,
-    planActionKeys: PLAN_ACTION_KEYS,
     createCapabilities: createCapabilities,
     serializeTree: serializeTree
   };
@@ -2285,11 +1742,11 @@ function injectStyle() {
     if (props['data-plan-warnings']) attrs.push('[data-plan-warnings=' + props['data-plan-warnings'] + ']');
     if (props['data-plan-disk']) attrs.push('[data-plan-disk=' + props['data-plan-disk'] + ']');
     if (props['data-skill-input']) attrs.push('[data-skill-input=' + props['data-skill-input'] + ']');
-    if (props['data-plan-select']) attrs.push('[data-plan-select=' + props['data-plan-select'] + ']');
     if (props['data-plan-open']) attrs.push('[data-plan-open=' + props['data-plan-open'] + ']');
     if (props['data-plan-input']) attrs.push('[data-plan-input=' + props['data-plan-input'] + ']');
     if (props['data-badge']) attrs.push('[data-badge=' + props['data-badge'] + ']');
     if (props['data-edit-row']) attrs.push('[data-edit-row=' + props['data-edit-row'] + ']');
+    if (props['data-configure-preset']) attrs.push('[data-configure-preset=' + props['data-configure-preset'] + ']');
     if (props['data-edit-filter']) attrs.push('[data-edit-filter=' + props['data-edit-filter'] + ']');
     if (props['data-edit-state']) attrs.push('[data-edit-state=' + props['data-edit-state'] + ']');
     if (props['data-edit-count']) attrs.push('[data-edit-count=' + props['data-edit-count'] + ']');

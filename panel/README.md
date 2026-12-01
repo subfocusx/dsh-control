@@ -1,8 +1,8 @@
 # dsh-control-panel
 
-Read-only `Capabilities` section for the DSH Web GUI: one table that shows, for
-every agent preset, what the configuration declares and what the last real
-measurement saw.
+`Capabilities` section for the DSH Web GUI: one editor that changes one preset
+at a time, and one read-only table that shows, for every preset, what the
+configuration declares and what the last real measurement saw.
 
 The section is registered from the client bundle at `settings.section`, id
 `capabilities`, order `30` — right after `Agent presets` (`order: 20`). The label
@@ -12,7 +12,7 @@ is `Capabilities` in English and `Возможности` in Russian.
 
 | Preset | Tools | Skills | MCP |
 | --- | --- | --- | --- |
-| `researcher` | measured number, "Измерено · date", plus the declared tool rows | measured skill count plus the declared pool | one of the four agreed states, plus a compact `План…` link |
+| `researcher` | measured number, "Измерено · date", plus the declared tool rows | measured skill count plus the declared pool | one of the four agreed states, plus a compact `Настроить` link into the editor |
 
 Rules the screen keeps:
 
@@ -28,14 +28,12 @@ Rules the screen keeps:
   server is switched off), `Доступен` (a measurement actually saw MCP tools) and
   `Не проверено` (anything else). Long lists are one tap away in `<details>`, and
   the state word is never truncated;
-- **a row stays a row.** The only per-row action is a compact `План…` link
-  (~89 px per row at 700 px); the matrix of actions lives in the plan block
-  itself: preset selector, action selector (`открыть`/`закрыть` follows the state
-  the row shows, plus `каталог`, `дать скилл`, `отобрать скилл`) and a value field
-  that appears only for skill actions;
-- **nothing is written.** The panel has no write path: it runs
-  `dsh-control check --format json` and renders the answer, and the plan block
-  only ever calls `dshControl/plan`.
+- **a row stays a row.** The only per-row action is a compact `Настроить` link
+  (~89 px per row at 700 px) that opens the editor on that preset; the table
+  carries no selectors, no plan and no diff;
+- **the table never writes.** `Обзор` runs `dsh-control check --format json` and
+  renders the answer; the only write path is the editor, and it is one endpoint
+  behind a confirmation (`dshControl/applyEdit`).
 
 ## Data path
 
@@ -86,41 +84,34 @@ ctx.get('connection').rpc.call('/api', 'dshControl/overview', { args: {} })
 на «Загрузка…»: это проверяет `test/client-state.test.ts` на промис, который
 не резолвится.
 
-## План изменений: `dshControl/plan`
+## `dshControl/plan`: endpoint without a screen
 
-Второй Remote-метод панели — и единственный, который может писать в конфигурацию,
-поэтому он устроен как отдельный, узкий путь:
+The host still answers `dshControl/plan` (a read-only plan document for one
+`(preset, action, value)`), because it is the same narrow CLI path the editor
+describes a batch with, and because its refusal rules are worth keeping tested:
+the action whitelist lives in `src/cli-bridge.ts` (`PLAN_ACTIONS`), and any write
+flag (`--apply`, `--i-know`, `--force`, `--write`, `--commit`, `--yes`) in any of
+the three fields is refused with `write-forbidden` **before** a process starts.
 
-```js
-connection.rpc.call('/api', 'dshControl/plan', {
-  args: { preset: 'chief', action: 'mcp-hidden', value: '' }
-})
-// → { ok: true, value: <план> }  |  { ok: false, error: { code, message, command?, stderr? } }
-```
-
-* `action` — только `mcp-hidden`, `mcp-available`, `skill-grant`, `skill-revoke`,
-  `skill-catalog`; белый список живёт в `src/cli-bridge.ts` (таблица `PLAN_ACTIONS`),
-  клиент не собирает argv и не может подсунуть свой;
-* `value` — имя скилла, каталог или пустая строка; проверяет его CLI, а не страница:
-  неизвестный скилл приходит как ошибка плана (`cli-exit` + stderr), а не как догадка;
-* любой write-флаг (`--apply`, `--i-know`, `--force`, `--write`, `--commit`, `--yes`)
-  в любом из трёх полей — отказ `write-forbidden` **до** запуска процесса;
-* argv всегда содержит `--format json` и никогда `--apply`.
-
-План — это документ (`readOnly: true`, `idempotent`, `diff`, `wouldWrite`, `notes`,
-`warnings`, `changes`, `target`), который печатает CLI; Host его не переписывает.
-Страница показывает заголовок «План: <действие> для <пресет>», бейдж «Изменений нет»
-при `idempotent: true`, дифф моноширинным блоком с подсветкой `+`/`-` и ограничением
-высоты, примечания и предупреждения отдельными строками, список «на диске появится»
-из `wouldWrite` и **неактивную** кнопку «Применить» с пояснением, что применение
-появится следующим шагом. Ошибки (включая `write-forbidden`, `cli-exit`,
-`remote-timeout`) рисуются тем же блоком диагностики, что и ошибка `check`.
+The page does not call it any more: the plan a reader needs is the editor's own
+diff (`dshControl/edit`), next to the switches that produce it, not a second
+textual plan with its own selectors. Nothing in the UI renders a plan document
+now — `panel/test/editor.test.ts` pins that absence, so the old block cannot
+creep back.
 
 ## Редактор пресета: `dshControl/edit` и `dshControl/applyEdit`
 
-Раздел умеет два вида: `Обзор` (таблица как есть) и `Настроить` — редактор одного
-пресета. Переключатель вида — `[data-action=view-overview|view-edit]`; выбранный пресет
-хранится в состоянии секции (`chief` по умолчанию) и переживает переход между видами.
+Раздел умеет два вида. **`Настроить` — вид по умолчанию**: открыв раздел, читатель
+попадает в редактор, а не в справку. `Обзор` — таблица «что доступно и что замерено»,
+и только она: ни селекторов, ни плана, ни диффа в ней нет. Переключатель вида —
+`[data-action=view-overview|view-edit]`; выбранный вид и выбранный пресет живут в
+состоянии секции (`chief` по умолчанию) и переживают переход между видами, а после
+перезагрузки страницы снова открывается редактор.
+
+Ссылка `Настроить` в строке таблицы — дверь в редактор: она переключает вид,
+подставляет пресет этой строки, сбрасывает пачку (новый пресет — новые факты) и
+прокручивает редактор в вид. Ничего не пишется: пачка пуста, `dshControl/edit`
+не зовётся вовсе.
 
 Экран — форма над одной пачкой, а не набор отдельных действий:
 
@@ -198,15 +189,21 @@ r.name.includes('control-panel')).map(r => r.name.match(/rev=([0-9a-f]+)/)[1])`;
 `cache-control: public, max-age=31536000, immutable`, а HTML оболочки — вообще без
 `cache-control`. Отсюда правило: если после правки панели интерфейс выглядит прежним,
 сначала жёсткое обновление (`Ctrl+Shift+R`), и только потом искать причину в сервисе.
-Снимок свежего кеша (страница, поднятая с нуля) — `panel/screenshots/live-editor-fresh-700.png`.
 
-Живой GUI (headless Chromium, настоящая сессия и настоящие клики): обзор —
-`panel/screenshots/live-overview-700.png`, `live-overview-390.png`; план —
-`live-plan-700.png`, `live-plan-390.png`; редактор — `live-editor-before-700.png`
-(пресет researcher, MCP закрыт, скиллы под маской), `live-editor-mcp-700.png` (MCP
-включён, серверы стали активными и зелёными), `live-editor-skill-700.png` (включён
-один замаскированный скилл, счётчик и сводка обновились), `live-editor-390.png`
-(390 px, горизонтальной прокрутки нет, закреплённая панель на месте).
+Живой GUI (headless Chromium, чистая страница, настоящий cookie и настоящие клики):
+
+- редактор по умолчанию, локаль профиля `en` — `screenshots/live-editor-en-700.png`
+  (тумблеры, чипы, закреплённая панель, `EDITS THE PROFILE`) и
+  `screenshots/live-editor-en-390.png` (390 px, горизонтальной прокрутки нет);
+- тот же редактор после клика `Configure` в строке `researcher` —
+  `screenshots/live-editor-en-from-row-700.png`: вид переключился, пресет подставился,
+  редактор прокручен в вид;
+- `Обзор` — `screenshots/live-overview-en-700.png` и `live-overview-en-390.png`:
+  таблица без блока плана, в каждой строке одна дверь `Configure`;
+- локаль `ru` — `screenshots/live-editor-ru-700.png`, `live-editor-ru-390.png`,
+  `live-overview-ru-700.png`: `Обзор | Настроить`, `ЗАПИСЬ В ПРОФИЛЬ`,
+  `Скиллы · включено 3 из 21` (снято обвязкой — тот же бандл, тот же CSS, словарь `ru`;
+  профиль живёт в `en`, и менять его ради снимка нельзя).
 
 Скриншоты одной и той же модели при ширине контейнера ~700 px и ~380 px:
 `panel/screenshots/capabilities-700.png`, `panel/screenshots/capabilities-380.png`

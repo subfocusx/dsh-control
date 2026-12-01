@@ -12,7 +12,8 @@
  *   - the verdict is derived, not invented: `disabled-globally` needs *every*
  *     server off, `denyAllMcp` shows as "hidden by policy", a positive measured
  *     count shows as "available", and anything else stays "unverified";
- *   - the row offers a plan for the action that state implies.
+ *   - the row offers a doorway into the editor for that preset, and the table
+ *     carries no plan block of its own.
  */
 
 import assert from 'node:assert/strict';
@@ -29,9 +30,8 @@ const requireCjs = createRequire(import.meta.url);
 const Capabilities = requireCjs('../client/index.js') as {
   textsFor: (locale: string) => Record<string, string>;
   mcpStateKey: (preset: unknown) => string;
-  mcpPlanAction: (preset: unknown) => string;
   createCapabilities: (react: unknown) => {
-    planPanel: (state: Record<string, unknown>, t: (key: string) => string, handlers: Record<string, unknown>) => unknown;
+    content: (state: Record<string, unknown>, t: (key: string) => string) => unknown[];
   };
   serializeTree: (node: unknown, indent?: number) => string;
 };
@@ -111,79 +111,4 @@ test('"switched off globally" needs every server off, and no server at all is no
     measured: { tools: 229, skills: 7, tokens: 41418, mcp: 141, generatedAt: '2026-11-30T14:41:34.806Z', source: 'session-header', sessionId: 's', project: null, host: null, model: null } as PresetReport['measured'],
   });
   assert.equal(mcpAvailabilityOf(measured), 'available');
-});
-
-test('the row asks for the action its own state implies, on real data too', () => {
-  const model = buildOverview(live);
-  const actions = model.presets.map((row) => [row.id, Capabilities.mcpPlanAction(row)]);
-  assert.deepEqual(actions, [
-    ['researcher', 'mcp-available'],
-    ['coder', 'mcp-available'],
-    ['analyst', 'mcp-available'],
-    ['tester', 'mcp-available'],
-    ['chief', 'mcp-hidden'],
-  ]);
-});
-
-test('the plan block offers the state-dependent action and a value field only for skills', () => {
-  const stub = {
-    createElement(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) {
-      const merged: Record<string, unknown> = { ...(props ?? {}) };
-      if (children.length > 0) merged.children = children.length === 1 ? children[0] : children;
-      return { type, props: merged };
-    },
-    useState(initial: unknown) {
-      return [initial, () => undefined];
-    },
-    useEffect() {
-      return undefined;
-    },
-  };
-  const component = Capabilities.createCapabilities(stub);
-  const model = buildOverview(live);
-  const plan = {
-    command: 'mcp set',
-    readOnly: true,
-    target: { preset: 'researcher', action: 'mcp-available' },
-    changes: [{ kind: 'patch', summary: 'политика пресета снимется' }],
-    diff: '--- a\n+++ b\n@@ -1 +1 @@\n-      - $mcp\n+      []\n',
-    notes: [],
-    warnings: [],
-    wouldWrite: { files: [], dirs: [], patchLines: 1, added: 1, removed: 1 },
-    idempotent: false,
-  };
-  const handlers = {
-    presets: model.presets,
-    onCopy() {},
-    onToggleDiff() {},
-    onSelectPreset() {},
-    onSelectAction() {},
-    onValue() {},
-    onBuild() {},
-    expanded: false,
-    copied: false,
-  };
-
-  const hidden = Capabilities.serializeTree(
-    component.planPanel(
-      { phase: 'ready', request: { preset: 'researcher', action: 'mcp-available', value: '' }, report: plan, error: null, draft: { preset: 'researcher', action: 'mcp-available', value: '' } },
-      t,
-      handlers,
-    ),
-  );
-  assert.match(hidden, /План: открыть доступ/);
-  assert.match(hidden, /\[data-plan-select=preset\]/);
-  assert.match(hidden, /\[data-plan-select=action\]/);
-  assert.doesNotMatch(hidden, /\[data-plan-input=value\]/, 'no value field for an MCP plan');
-
-  const skill = Capabilities.serializeTree(
-    component.planPanel(
-      { phase: 'ready', request: { preset: 'coder', action: 'skill-grant', value: 'plan-mod' }, report: plan, error: null, draft: { preset: 'coder', action: 'skill-grant', value: 'plan-mod' } },
-      t,
-      handlers,
-    ),
-  );
-  assert.match(skill, /План: дать скилл/);
-  assert.match(skill, /\[data-plan-input=value\]/);
-  assert.match(skill, /\[value=plan-mod\]/, 'the field keeps what was typed');
 });

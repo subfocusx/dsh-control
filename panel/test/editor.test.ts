@@ -475,3 +475,45 @@ test('one server switched off by the reader says exactly that', () => {
   assert.match(switchOf('google-ads'), /aria-checked=false/u);
   assert.match(text, /\[data-changed=true\]/u, 'the row the reader touched is marked');
 });
+
+/* ------------------------------------------------- the overview is a table */
+
+test('the overview holds the table and nothing else: no plan block, no selectors', () => {
+  const text = Capabilities.serializeTree(component.content(
+    { phase: 'ready', model: model(), error: null, view: 'overview', editor: null, editDiff: null },
+    t, () => undefined, 'table', null, handlers(),
+  ));
+  assert.match(text, /\[data-layout=table\]/u, 'the table is there');
+  assert.match(text, /Возможности/u);
+  assert.doesNotMatch(text, /\[data-plan=ready\]/u, 'no plan card');
+  assert.doesNotMatch(text, /\[data-plan=empty\]/u, 'no empty plan card either');
+  assert.doesNotMatch(text, /build-plan/u, 'no build button');
+  assert.doesNotMatch(text, /План изменений/u, 'no plan heading');
+  assert.doesNotMatch(text, /Только план/u, 'no plan-only badge');
+  assert.doesNotMatch(text, /data-plan-select/u, 'no preset/action selectors');
+  assert.doesNotMatch(text, /план покажет дифф/u, 'no idle hint');
+});
+
+test('the row link is a doorway into the editor for that preset', () => {
+  const text = Capabilities.serializeTree(component.content(
+    { phase: 'ready', model: model(), error: null, view: 'overview', editor: null, editDiff: null },
+    t, () => undefined, 'table', null, handlers(),
+  ));
+  assert.match(text, /\[data-action=configure-preset\]/u);
+  assert.match(text, /\[data-configure-preset=researcher\]/u);
+  assert.match(text, /Настроить/u);
+  assert.doesNotMatch(text, /План…/u);
+  // The accessible name says what it opens, so the link is not just "Настроить".
+  assert.match(text, /\[title=Открыть тумблеры пресета researcher\]/u);
+});
+
+test('the editor keeps no leftovers from the old plan block', () => {
+  const text = render({ preset: 'researcher', filter: 'all' });
+  assert.doesNotMatch(text, /План изменений/u);
+  assert.doesNotMatch(text, /Только план/u);
+  assert.doesNotMatch(text, /Построить план/u);
+  assert.doesNotMatch(text, /build-plan/u);
+  assert.doesNotMatch(text, /data-plan-select/u);
+  assert.match(text, /\[data-plan=editor\]/u);
+  assert.match(text, /\[data-edit-footer=summary\]/u);
+});
