@@ -642,3 +642,60 @@ test('a busy slot is reported, not queued', () => {
   assert.match(text, /сейчас уже идёт другое применение/u);
   assert.doesNotMatch(text, /\[data-action=retry-apply\]/u);
 });
+
+test('while the write runs there is no cancel, because there is nothing to cancel', () => {
+  const busyScreen = render({
+    preset: 'analyst',
+    mcp: 'on',
+    phase: 'applying',
+    stage: { stage: 'gate-schema', attempt: 1, attempts: 3, running: true },
+    applyStartedAt: Date.now() - 12_000,
+    stageStartedAt: Date.now() - 11_000,
+    changed: { on: ['MCP'], off: [] },
+  });
+  assert.doesNotMatch(busyScreen, /data-action=reset-edit/u, 'no cancel while applying');
+  assert.doesNotMatch(busyScreen, /Отмена|Cancel/u, 'and not even as inert text');
+  const buttons = busyScreen.match(/<button\.dcp-[^\n]*/gu) ?? [];
+  const footerButtons = buttons.filter((line) => /apply-edit|reset-edit|confirm-edit/u.test(line));
+  assert.equal(footerButtons.length, 1, `the footer offers exactly one button, got ${footerButtons.join(' / ')}`);
+  assert.match(footerButtons[0] ?? '', /\[disabled\]\[data-action=apply-edit\]/u, 'and it is inert');
+  assert.match(busyScreen, /Записываю…/u, 'the one button says what it is doing');
+
+  // The calm state keeps it: it drops an unstarted batch, which is a real action.
+  const calm = render({ preset: 'analyst', mcp: 'on', phase: 'idle', changed: { on: ['MCP'], off: [] } });
+  assert.match(calm, /\[data-action=reset-edit\]/u, 'cancel returns when nothing is running');
+  // ... but not with an empty batch, where it would do nothing either.
+  const empty = render({ preset: 'analyst', mcp: 'on', phase: 'idle', changed: { on: [], off: [] } });
+  assert.doesNotMatch(empty, /data-action=reset-edit/u);
+});
+
+test('the two halves of the batch never share a line', () => {
+  const half = render({ preset: 'analyst', mcp: 'on', phase: 'idle', changed: { on: ['MCP'], off: [] } });
+  assert.match(half, /\[data-edit-summary-row=on\]/u, 'each half is its own row');
+  assert.match(half, /\[data-edit-summary-row=off\]/u);
+  const lines = half.split('\n');
+  const onRow = lines.findIndex((line) => line.includes('[data-edit-summary-row=on]'));
+  const offRow = lines.findIndex((line) => line.includes('[data-edit-summary-row=off]'));
+  assert.ok(onRow >= 0 && offRow > onRow, 'the enabled half comes first');
+  // The empty half says "—" next to its own label, on its own line.
+  const offBlock = lines.slice(offRow, offRow + 8).join('\n');
+  assert.match(offBlock, /будет выключено:/u);
+  assert.match(offBlock, /—/u);
+  assert.doesNotMatch(lines[onRow] ?? '', /будет выключено/u, 'the labels do not pile up on one row');
+});
+
+test('the stage shows its own seconds next to the total', () => {
+  const screen = render({
+    preset: 'analyst',
+    mcp: 'on',
+    phase: 'applying',
+    stage: { stage: 'gate-schema', attempt: 2, attempts: 3, running: true },
+    applyStartedAt: Date.now() - 70_000,
+    stageStartedAt: Date.now() - 59_000,
+    changed: { on: ['MCP'], off: [] },
+  });
+  assert.match(screen, /\[data-stage-seconds=true\]/u, 'the step has a clock of its own');
+  assert.match(screen, /этот этап: 59 с/u);
+  assert.match(screen, /\[data-stage-elapsed=true\]/u, 'and the total is still there');
+  assert.match(screen, /прошло 70 с/u);
+});

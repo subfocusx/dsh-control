@@ -120,6 +120,7 @@
       verify: 'Checking what was written…',
     },
     editApplyingElapsed: 'elapsed {seconds} s, nothing to press — the apply is running',
+    editStageSeconds: 'this stage: {seconds} s',
     editFailedTitle: 'Apply failed',
     editFailedHint: 'nothing was written: the switches are exactly as you left them — fix or retry',
     editFailedQuiet: 'the check did not finish in time: the profile is untouched, retry',
@@ -222,6 +223,7 @@
       verify: 'Проверяю, что записалось…',
     },
     editApplyingElapsed: 'прошло {seconds} с, нажимать больше нечего — применение идёт',
+    editStageSeconds: 'этот этап: {seconds} с',
     editFailedTitle: 'Применение не удалось',
     editFailedHint: 'ничего не записано: тумблеры остались точно такими, как вы их поставили — исправьте или повторите',
     editFailedQuiet: 'проверка не завершилась вовремя: профиль не тронут, повторите',
@@ -382,7 +384,8 @@ function buildCss() {
   '.dcp-switch[aria-checked="true"]{background:var(--dsw-alias-label-success,#1a7f37);border-color:transparent;}',
   '.dcp-switchKnob{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--dsw-alias-surface-primary,#fff);transition:left .12s ease;}',
   '.dcp-switch[aria-checked="true"] .dcp-switchKnob{left:16px;}',
-  '.dcp-editSummary{display:flex;flex-wrap:wrap;gap:6px;align-items:baseline;font-size:12px;}',
+  '.dcp-editSummary{display:flex;flex-direction:column;gap:2px;font-size:12px;}',
+  '.dcp-editSummaryRow{display:flex;gap:6px;align-items:baseline;}',
   '.dcp-editSummaryLabel{opacity:.7;}',
   '.dcp-editSummaryValue{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;}',
   '.dcp-editActions{display:flex;gap:8px;align-items:center;}',
@@ -390,7 +393,9 @@ function buildCss() {
   '.dcp-summary{cursor:pointer;font-size:12px;opacity:.8;}',
   '.dcp-resultList{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0;font-size:11px;}',
   '.dcp-stage{display:flex;flex-direction:column;gap:2px;border-color:var(--dsw-alias-border-secondary,rgba(140,140,140,.5));background:var(--dsw-alias-surface-secondary,Canvas);}',
+  '.dcp-stageLine{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;}',
   '.dcp-stageText{font-weight:600;}',
+  '.dcp-stageSeconds{font-variant-numeric:tabular-nums;opacity:.9;}',
   '.dcp-stageElapsed{font-size:12px;opacity:.75;}',
   '.dcp-failure{border-color:var(--dsw-alias-label-warning,#b58b00);}',
   '.dcp-failureList{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px;font-size:12px;}',
@@ -872,6 +877,39 @@ function injectStyle() {
     }
 
     /**
+     * The two halves of the pending batch, each on its own row.
+     *
+     * They used to be four spans in a wrapping flex row, and with an empty half
+     * the label of the next row butted against the value of the previous one
+     * («будет включено: MCP будет выключено: —»). An empty half now says so in its
+     * own row, so the two statements never touch.
+     * @param changed - `{on, off}` names.
+     * @param t - translator.
+     * @param scope - `summary` or `confirm`, for the data attributes.
+     * @returns one row per half.
+     */
+    function summaryRows(changed, t, scope) {
+      var on = changed.on.length === 0 ? '—' : changed.on.join(', ');
+      var off = changed.off.length === 0 ? '—' : changed.off.join(', ');
+      return [
+        h('div', { className: 'dcp-editSummaryRow', 'data-edit-summary-row': 'on' }, [
+          h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOn')),
+          h('span', {
+            className: 'dcp-editSummaryValue',
+            'data-edit-summary-on': scope === 'summary' ? 'true' : 'confirm'
+          }, on)
+        ]),
+        h('div', { className: 'dcp-editSummaryRow', 'data-edit-summary-row': 'off' }, [
+          h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOff')),
+          h('span', {
+            className: 'dcp-editSummaryValue',
+            'data-edit-summary-off': scope === 'summary' ? 'true' : 'confirm'
+          }, off)
+        ])
+      ];
+    }
+
+    /**
      * The stage line of a running apply.
      *
      * The words come from the Host's own record of the CLI's stderr, so they name
@@ -892,6 +930,13 @@ function injectStyle() {
       });
       var startedAt = editorState.applyStartedAt || null;
       var seconds = startedAt === null ? 0 : Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+      // The gate can spend a minute inside one step, so the step carries its own
+      // seconds: "checking the schema, 59 s" says the process is alive, while a
+      // total alone cannot tell work from a hang.
+      var stageStartedAt = editorState.stageStartedAt || startedAt;
+      var stageSeconds = stageStartedAt === null || stageStartedAt === undefined
+        ? 0
+        : Math.max(0, Math.round((Date.now() - stageStartedAt) / 1000));
       return h('div', {
         className: 'dcp-plan dcp-stage',
         'data-plan': 'applying',
@@ -901,7 +946,11 @@ function injectStyle() {
         role: 'status',
         'aria-live': 'polite'
       }, [
-        h('span', { className: 'dcp-stageText', 'data-stage-text': name }, text),
+        h('div', { className: 'dcp-stageLine' }, [
+          h('span', { className: 'dcp-stageText', 'data-stage-text': name }, text),
+          h('span', { className: 'dcp-stageSeconds', 'data-stage-seconds': 'true' },
+            fill(String(t('editStageSeconds')), { seconds: String(stageSeconds) }))
+        ]),
         h('span', { className: 'dcp-stageElapsed', 'data-stage-elapsed': 'true' },
           fill(String(t('editApplyingElapsed')), { seconds: String(seconds) }))
       ]);
@@ -1348,14 +1397,8 @@ function injectStyle() {
       var summary = changed.on.length === 0 && changed.off.length === 0
         ? h('div', { className: 'dcp-editSummary', 'data-edit-summary': 'none' },
           h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryNone')))
-        : h('div', { className: 'dcp-editSummary', 'data-edit-summary': 'changes' }, [
-          h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOn')),
-          h('span', { className: 'dcp-editSummaryValue', 'data-edit-summary-on': 'true' },
-            changed.on.length === 0 ? '—' : changed.on.join(', ')),
-          h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOff')),
-          h('span', { className: 'dcp-editSummaryValue', 'data-edit-summary-off': 'true' },
-            changed.off.length === 0 ? '—' : changed.off.join(', '))
-        ]);
+        : h('div', { className: 'dcp-editSummary', 'data-edit-summary': 'changes' },
+          summaryRows(changed, t, 'summary'));
 
       // The footer is pinned: after the first switch the summary and the apply
       // button must be visible without scrolling to the bottom of a long list.
@@ -1377,14 +1420,17 @@ function injectStyle() {
           'data-busy': busy ? 'true' : 'false',
           onClick: function () { if (!busy) handlers.onOpenConfirm(); }
         }, busy ? t('editApplying') : t('editApply')),
-        changed.on.length > 0 || changed.off.length > 0
-          ? h('button', {
+        // "Cancel" drops an unstarted batch. During a write there is nothing to
+        // drop — the process is already running — so the button is absent, not
+        // merely disabled: an inert control here would read as "I can still stop it".
+        busy || (changed.on.length === 0 && changed.off.length === 0)
+          ? null
+          : h('button', {
             type: 'button',
             className: 'dcp-rowLink',
             'data-action': 'reset-edit',
             onClick: function () { handlers.onReset(); }
           }, t('editConfirmNo'))
-          : null
         ])
       ]);
 
@@ -1404,12 +1450,8 @@ function injectStyle() {
         blocks.push(h('div', { className: 'dcp-plan dcp-confirm', 'data-plan': 'confirm' }, [
           h('h3', { className: 'dcp-planTitle' }, t('editConfirmTitle')),
           h('p', { className: 'dcp-planHint' }, t('editConfirmBackup')),
-          h('div', { className: 'dcp-editSummary' }, [
-            h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOn')),
-            h('span', { className: 'dcp-editSummaryValue' }, changed.on.length === 0 ? '—' : changed.on.join(', ')),
-            h('span', { className: 'dcp-editSummaryLabel' }, t('editSummaryOff')),
-            h('span', { className: 'dcp-editSummaryValue' }, changed.off.length === 0 ? '—' : changed.off.join(', '))
-          ]),
+          h('div', { className: 'dcp-editSummary', 'data-edit-summary': 'confirm' },
+            summaryRows(changed, t, 'confirm')),
           h('div', { className: 'dcp-editActions' }, [
             h('button', {
               type: 'button',
@@ -1727,7 +1769,8 @@ function injectStyle() {
         setEditor(function (current) {
           return Object.assign({}, current || freshEditor(defaultPreset()), {
             applyStartedAt: Date.now(),
-            stage: null
+            stage: null,
+            stageStartedAt: Date.now()
           });
         });
         var tick = function () {
@@ -1737,7 +1780,16 @@ function injectStyle() {
               setEditor(function (current) {
                 if (current === null || current === undefined) return current;
                 if (current.phase !== 'applying') return current;
-                return Object.assign({}, current, { stage: read.job });
+                var previous = current.stage || null;
+                var changedStage = previous === null
+                  || previous.stage !== read.job.stage
+                  || previous.attempt !== read.job.attempt;
+                // A new stage restarts its own clock; the same stage keeps it, so
+                // "this stage: 59 s" grows while the gate sits in one attempt.
+                return Object.assign({}, current, {
+                  stage: read.job,
+                  stageStartedAt: changedStage ? Date.now() : (current.stageStartedAt ?? Date.now())
+                });
               });
             }
             applyPoll.timer = setTimeout(tick, 700);

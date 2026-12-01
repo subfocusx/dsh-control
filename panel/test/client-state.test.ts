@@ -655,3 +655,53 @@ test('an apply the host calls busy is reported, and no second job is started', a
   assert.match(screen, /\[data-edit-row=mcp\]\[data-changed=true\]/u, 'the batch is untouched');
   assert.equal(calls.filter((call) => call.endpoint === 'dshControl/applyEdit').length, 1);
 });
+
+test('a running apply offers one inert button and no cancel anywhere on the screen', async () => {
+  let release: ((value: unknown) => void) | null = null;
+  const ctx = {
+    connection: {
+      rpc: {
+        call(_channel: string, endpoint: string) {
+          if (endpoint === 'dshControl/overview') return Promise.resolve({ ok: true, value: { ok: true, value: model() } });
+          if (endpoint === 'dshControl/edit') return Promise.resolve({ ok: true, value: { ok: true, value: { diff: null, idempotent: false } } });
+          if (endpoint === 'dshControl/applyProgress') {
+            return Promise.resolve({
+              ok: true,
+              value: { ok: true, value: { job: { stage: 'gate-schema', attempt: 1, attempts: 3, running: true } } },
+            });
+          }
+          // The apply hangs until the test releases it: that is the state under test.
+          return new Promise((resolve) => { release = resolve; });
+        },
+      },
+    },
+  };
+  const runtime = new MiniRuntime();
+  const { CapabilitiesSection } = Capabilities.createCapabilities(runtime.react, { overviewTimeoutMs: 500 });
+  runtime.render(CapabilitiesSection, { ctx, t });
+  runtime.commit();
+  await sleep(20);
+  runtime.commit();
+  click(runtime, 'toggle-mcp');
+  await sleep(50);
+  runtime.commit();
+  click(runtime, 'apply-edit');
+  runtime.commit();
+  click(runtime, 'confirm-edit');
+  await sleep(300);
+  runtime.commit();
+  const screen = text(runtime.tree);
+  assert.match(screen, /\[data-plan=applying\]/u);
+  assert.doesNotMatch(screen, /data-action=reset-edit/u, 'cancel is gone while writing');
+  assert.doesNotMatch(screen, /data-action=confirm-edit/u, 'the confirm step is gone too');
+  const buttons = screen.match(/<button[^\n]*/gu) ?? [];
+  const actions = buttons.filter((line) => /data-action=(apply-edit|reset-edit|confirm-edit)/u.test(line));
+  assert.equal(actions.length, 1, `only the apply button remains: ${actions.join(' / ')}`);
+  assert.match(actions[0] ?? '', /\[disabled\]/u);
+  assert.match(screen, /\[data-edit-summary-row=on\]/u, 'the summary is still laid out in rows');
+
+  // Let it settle, or the stage poller would keep this process alive.
+  release?.({ ok: false, error: { code: 'gate-engine-quiet', message: 'движок не ответил', reasons: [] } });
+  await sleep(120);
+  runtime.commit();
+});
