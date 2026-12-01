@@ -187,6 +187,19 @@ typert не принимает объектные параметры; `servers`/
   вторичные строки в карточках переносятся (`white-space: normal`), фиксированная
   высота строк снята (`height: auto`), поэтому карточка растёт по содержимому.
 
+Как проверить, что страница несёт текущий клиент (в консоли GUI): номер ревизии
+берётся из URL бандла — `performance.getEntriesByType('resource').filter(r =>
+r.name.includes('control-panel')).map(r => r.name.match(/rev=([0-9a-f]+)/)[1])`;
+должен совпасть с `rev` строки `dsh-control-panel` в boot-графе (`__DSH_BOOT__.entries`).
+Ревизия считается не по содержимому, а по метаданным файла
+(`sha1(mtimeMs|ctimeMs|size)`, `artifactRevision` в `@deepseek-ai/dsh-client-modules`),
+поэтому «файл изменился, а `rev` тот же» невозможно при обычной записи, а вот старую
+страницу с закешированным `&rev=` браузер может держать неограниченно: бандлы отдаются с
+`cache-control: public, max-age=31536000, immutable`, а HTML оболочки — вообще без
+`cache-control`. Отсюда правило: если после правки панели интерфейс выглядит прежним,
+сначала жёсткое обновление (`Ctrl+Shift+R`), и только потом искать причину в сервисе.
+Снимок свежего кеша (страница, поднятая с нуля) — `panel/screenshots/live-editor-fresh-700.png`.
+
 Живой GUI (headless Chromium, настоящая сессия и настоящие клики): обзор —
 `panel/screenshots/live-overview-700.png`, `live-overview-390.png`; план —
 `live-plan-700.png`, `live-plan-390.png`; редактор — `live-editor-before-700.png`
