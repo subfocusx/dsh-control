@@ -548,3 +548,110 @@ test('after a write the section re-reads the host instead of freezing on the loa
   assert.doesNotMatch(screen, /Загрузка…/u, 'and the section is not stuck on loading');
   assert.match(screen, /Применено|Applied/u, 'the result block is shown');
 });
+
+/* ------------------------------------- a write in flight: stages, no second press */
+
+test('while the write runs the screen shows the host stages and refuses a second press', async () => {
+  let release: ((value: unknown) => void) | null = null;
+  const stages = [
+    { stage: 'writing', attempt: 1, attempts: 1, running: true },
+    { stage: 'gate-config', attempt: 1, attempts: 3, running: true },
+    { stage: 'gate-schema', attempt: 2, attempts: 3, running: true },
+  ];
+  let polled = 0;
+  const calls: { endpoint: string; payload: unknown }[] = [];
+  const ctx = {
+    connection: {
+      rpc: {
+        call(_channel: string, endpoint: string, payload: unknown) {
+          calls.push({ endpoint, payload });
+          if (endpoint === 'dshControl/overview') return Promise.resolve({ ok: true, value: { ok: true, value: model() } });
+          if (endpoint === 'dshControl/edit') return Promise.resolve({ ok: true, value: { ok: true, value: { diff: null, idempotent: false } } });
+          if (endpoint === 'dshControl/applyProgress') {
+            const job = stages[Math.min(polled, stages.length - 1)];
+            polled += 1;
+            return Promise.resolve({ ok: true, value: { ok: true, value: { job } } });
+          }
+          if (endpoint === 'dshControl/applyEdit') {
+            return new Promise((resolve) => { release = resolve; });
+          }
+          return Promise.resolve({ ok: false, error: { code: 'unknown-endpoint', message: endpoint } });
+        },
+      },
+    },
+  };
+  const runtime = new MiniRuntime();
+  const { CapabilitiesSection } = Capabilities.createCapabilities(runtime.react, { overviewTimeoutMs: 500 });
+  runtime.render(CapabilitiesSection, { ctx, t });
+  runtime.commit();
+  await sleep(20);
+  runtime.commit();
+  click(runtime, 'toggle-mcp');
+  await sleep(50);
+  runtime.commit();
+  click(runtime, 'apply-edit');
+  runtime.commit();
+  click(runtime, 'confirm-edit');
+  await sleep(60);
+  runtime.commit();
+
+  // Stage one arrives from the host and is drawn as words, not as a spinner.
+  await sleep(300);
+  runtime.commit();
+  let screen = text(runtime.tree);
+  assert.match(screen, /\[data-plan=applying\]/u, 'the stage block is on screen');
+  assert.match(screen, /\[data-edit-summary=changes\]/u, 'the summary stays');
+  assert.match(screen, /\[disabled\]\[data-action=apply-edit\]/u, 'apply is inert while writing');
+
+  await sleep(800);
+  runtime.commit();
+  screen = text(runtime.tree);
+  assert.ok(/data-stage=(writing|gate-config|gate-schema)/u.test(screen), 'a real stage name is shown');
+  assert.ok(polled >= 2, `the screen polls the host (polled ${String(polled)})`);
+
+  // A second press is impossible: the button renders disabled and the handler is inert.
+  const applyButton = findClick(runtime.tree, (node) => node.props?.['data-action'] === 'apply-edit');
+  assert.ok(applyButton, 'the apply button is on screen');
+  assert.equal(applyButton.props.disabled, true, 'and reports itself disabled');
+  const applies = calls.filter((call) => call.endpoint === 'dshControl/applyEdit');
+  click(runtime, 'apply-edit');
+  await sleep(50);
+  runtime.commit();
+  assert.equal(calls.filter((call) => call.endpoint === 'dshControl/applyEdit').length, applies.length,
+    'a second press did not reach the host');
+
+  // The answer lands: the stage block goes away and the result takes its place.
+  release?.({ ok: true, value: { ok: true, value: { command: 'edit', written: true, verified: true, applied: true, changed: true, diff: null, backup: '/b', sha256Before: 'a', sha256After: 'b' } } });
+  await sleep(80);
+  runtime.commit();
+  await sleep(60);
+  runtime.commit();
+  screen = text(runtime.tree);
+  assert.doesNotMatch(screen, /\[data-plan=applying\]/u, 'the stage block is gone');
+  assert.match(screen, /\[data-plan=applied\]/u, 'the result is shown');
+});
+
+test('an apply the host calls busy is reported, and no second job is started', async () => {
+  const { ctx, calls } = routingContext({
+    apply: () => ({ ok: false, error: { code: 'apply-busy', message: 'применение уже идёт: дождитесь его окончания, второй процесс не запускается' } }),
+  });
+  const runtime = new MiniRuntime();
+  const { CapabilitiesSection } = Capabilities.createCapabilities(runtime.react, { overviewTimeoutMs: 500 });
+  runtime.render(CapabilitiesSection, { ctx, t });
+  runtime.commit();
+  await sleep(20);
+  runtime.commit();
+  click(runtime, 'toggle-mcp');
+  await sleep(50);
+  runtime.commit();
+  click(runtime, 'apply-edit');
+  runtime.commit();
+  click(runtime, 'confirm-edit');
+  await sleep(80);
+  runtime.commit();
+  const screen = text(runtime.tree);
+  assert.match(screen, /apply-busy/u);
+  assert.doesNotMatch(screen, /\[data-action=retry-apply\]/u, 'no retry into a busy slot');
+  assert.match(screen, /\[data-edit-row=mcp\]\[data-changed=true\]/u, 'the batch is untouched');
+  assert.equal(calls.filter((call) => call.endpoint === 'dshControl/applyEdit').length, 1);
+});

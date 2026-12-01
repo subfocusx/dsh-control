@@ -16,8 +16,29 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import type { Context } from '@deepseek-ai/cordis';
 
 import { parseSwitchList, runCheckQuery, runEditQuery, runPlanQuery, type BridgeDeps } from './cli-bridge.ts';
+import { ApplyRegistry } from './apply-job.ts';
 import type { PlanReport } from '../../src/lib/plan-report.ts';
 import { buildOverview, type ScreenModel } from './view.ts';
+
+/**
+ * What the screen needs to describe a running apply.
+ *
+ * Declared in this module on purpose: the typert loader reads this file's own
+ * declarations when it registers the endpoint.
+ */
+export type ApplyProgressAnswer = {
+  ok: true;
+  value: {
+    job: {
+      id: number;
+      stage: string;
+      attempt: number;
+      attempts: number;
+      startedAt: number;
+      running: boolean;
+    } | null;
+  };
+};
 
 /**
  * Wire arguments of {@link DshControlService.overview}, by parameter name.
@@ -39,7 +60,19 @@ export type PlanAnswer =
 /** The edit answer: the CLI's `edit` document, or the failure verbatim. */
 export type EditAnswer =
   | { ok: true; value: Record<string, unknown> }
-  | { ok: false; error: { code: string; message: string; command?: string; stderr?: string } };
+  | {
+    ok: false;
+    error: {
+      code: string;
+      message: string;
+      command?: string;
+      stderr?: string;
+      /** Set by `apply-busy`: what the running job is doing. */
+      stage?: string;
+      attempt?: number;
+      attempts?: number;
+    };
+  };
 
 /** The Remote answer shape (`{ok:true,value}` / `{ok:false,error}`). */
 export type OverviewAnswer =
@@ -57,6 +90,12 @@ export type OverviewAnswer =
  * method and a standard method-decorator context.
  */
 export class DshControlService extends TypertRemoteService {
+  /**
+   * The apply that may be running now. One slot: a profile has one writer, so a
+   * second press is refused by the host rather than queued behind the first.
+   */
+  private readonly applies = new ApplyRegistry();
+
   constructor(ctx: Context) {
     super(ctx, 'dshControl');
   }
@@ -177,7 +216,37 @@ export class DshControlService extends TypertRemoteService {
    * @returns the applied edit document, with backup, sha256 and manifest.
    */
   applyEdit(preset: string, mcp: string, servers: string, skills: string): Promise<EditAnswer> {
-    return this.runEdit({ preset, mcp, servers, skills }, true);
+    const job = this.applies.begin();
+    if (job === null) {
+      // Not "please try again": the running apply owns the profile, and a second
+      // process writing the same file is exactly the corruption this avoids.
+      const current = this.applies.current();
+      return Promise.resolve({
+        ok: false as const,
+        error: {
+          code: 'apply-busy',
+          message: 'применение уже идёт: дождитесь его окончания, второй процесс не запускается',
+          ...(current === null ? {} : { stage: current.stage, attempt: current.attempt, attempts: current.attempts }),
+        },
+      });
+    }
+    return this.runEdit({ preset, mcp, servers, skills }, true).then((answer) => {
+      this.applies.end(answer.ok ? 'done' : 'failed');
+      return answer;
+    });
+  }
+
+  /**
+   * What the running apply is doing, for the screen's stage line.
+   *
+   * The stage comes from the CLI's own stderr (`stage: gate-schema 2/3`), so the
+   * words on screen describe the process that is actually running. When nothing
+   * runs, the last job is returned with `running: false` — the screen can then
+   * stop polling instead of guessing.
+   * @returns `{job}` with `stage`, `attempt`, `attempts`, `startedAt`, `running`.
+   */
+  applyProgress(): Promise<ApplyProgressAnswer> {
+    return Promise.resolve({ ok: true as const, value: { job: this.applies.current() } });
   }
 
   /** Shared body of {@link edit} and {@link applyEdit}. */
@@ -185,7 +254,17 @@ export class DshControlService extends TypertRemoteService {
     request: { preset: string; mcp: string; servers: string; skills: string },
     apply: boolean,
   ): Promise<EditAnswer> {
-    const deps: BridgeDeps & { apply?: boolean; iKnow?: boolean } = { env: process.env, apply, iKnow: apply };
+    // `DSH_CONTROL_TARGET_COPY` points the panel at a profile copy: the host then
+    // passes `--target-copy` and never touches the live profile. It exists for
+    // rehearsals and for reading-only machines, exactly like the CLI's own flag.
+    const targetCopy = String(process.env['DSH_CONTROL_TARGET_COPY'] ?? '').trim();
+    const deps: BridgeDeps & { apply?: boolean; iKnow?: boolean; targetCopy?: string } = {
+      env: process.env,
+      apply,
+      iKnow: apply,
+      ...(targetCopy.length === 0 ? {} : { targetCopy }),
+      ...(apply ? { onStderrLine: (line: string) => this.applies.stage(line) } : {}),
+    };
     const serverList = parseSwitchList(request.servers);
     if (!serverList.ok) {
       return Promise.resolve({ ok: false as const, error: { code: 'bad-servers', message: `--server: ${serverList.message}` } });
@@ -265,6 +344,7 @@ markRemoteEndpoint(DshControlService.prototype, 'overview');
 markRemoteEndpoint(DshControlService.prototype, 'plan');
 markRemoteEndpoint(DshControlService.prototype, 'edit');
 markRemoteEndpoint(DshControlService.prototype, 'applyEdit');
+markRemoteEndpoint(DshControlService.prototype, 'applyProgress');
 
 /**
  * Mount the read-only service on the host.

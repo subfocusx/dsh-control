@@ -513,3 +513,55 @@ test('without --i-know and without --target-copy nothing is written, and the ref
     fs.rmSync(home.root, { recursive: true, force: true });
   }
 });
+
+test('an apply announces its stages on stderr, in the order they happen', () => {
+  const home = makeHome();
+  try {
+    const livePatch = path.join(home.home, 'profiles', 'web', 'cordis.patch.yml');
+    fs.mkdirSync(path.dirname(livePatch), { recursive: true });
+    fs.writeFileSync(livePatch, POLICY_PATCH, 'utf8');
+    const run = capture(() => runEdit(options(home, {
+      preset: 'researcher',
+      mcp: 'on',
+      apply: true,
+      iKnow: true,
+      targetCopy: null,
+      format: 'json',
+    })));
+    assert.equal(run.code, 0, run.err);
+    const stages = run.err.split('\n').filter((line) => line.startsWith('stage: '));
+    assert.ok(stages.includes('stage: writing'), 'the write is announced first');
+    assert.ok(stages.some((line) => /^stage: gate-(config|schema) 1\/\d/u.test(line)), 'the gate attempts are named');
+    assert.equal(stages[stages.length - 1], 'stage: verify', 'and the read-back closes the sequence');
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('an idempotent apply reports that it wrote nothing, and says so in JSON', () => {
+  const home = makeHome();
+  try {
+    const livePatch = path.join(home.home, 'profiles', 'web', 'cordis.patch.yml');
+    fs.mkdirSync(path.dirname(livePatch), { recursive: true });
+    fs.writeFileSync(livePatch, POLICY_PATCH, 'utf8');
+    const before = fs.readFileSync(livePatch, 'utf8');
+    // researcher is already masked in the fixture: asking for the same state again
+    // changes nothing, so the gate still runs but no file step is committed.
+    const run = capture(() => runEdit(options(home, {
+      preset: 'researcher',
+      mcp: 'off',
+      apply: true,
+      iKnow: true,
+      targetCopy: null,
+      format: 'json',
+    })));
+    assert.equal(run.code, 0, run.err);
+    const report = JSON.parse(run.out) as Record<string, unknown>;
+    assert.equal(report['changed'], false);
+    assert.equal(report['written'], false, 'nothing was written');
+    assert.equal(report['verified'], true);
+    assert.equal(fs.readFileSync(livePatch, 'utf8'), before, 'the file did not move');
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});

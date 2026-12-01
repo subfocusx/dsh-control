@@ -486,6 +486,10 @@ export function runEdit(options: EditOptions): number {
       return EXIT_OK;
     }
 
+    // Stages on stderr, one line each, in the order they really happen. The panel
+    // shows them while the CLI works: an apply can take tens of seconds because
+    // the gate runs the engine twice, and a silent screen looks like a hang.
+    writeErr(`stage: writing`);
     const validation: ValidationResult = validatePatch({
       profile: options.profile,
       profileDir: target.dir,
@@ -498,6 +502,9 @@ export function runEdit(options: EditOptions): number {
       ...(options.attempts === undefined ? {} : { attempts: options.attempts }),
       ...(options.pauseMs === undefined ? {} : { pauseMs: options.pauseMs }),
       ...(options.budgetMs === undefined ? {} : { budgetMs: options.budgetMs }),
+      onStage: (stage: { label: string; attempt: number; attempts: number }) => {
+        writeErr(`stage: ${stage.label === 'schema' ? 'gate-schema' : 'gate-config'} ${String(stage.attempt)}/${String(stage.attempts)}`);
+      },
     });
     if (!validation.ok) {
       const quiet = validation.engineCalls.filter((call) => call.transient !== null);
@@ -576,6 +583,7 @@ export function runEdit(options: EditOptions): number {
     // failure here means the profile was changed and not confirmed, which is a
     // different situation for the reader than "nothing happened": the way out is
     // the backup, not a retry.
+    writeErr(`stage: verify`);
     const verification = verifyWritten({
       patchPath: target.patchPath,
       expected: plan.text,
@@ -587,7 +595,8 @@ export function runEdit(options: EditOptions): number {
       writeOut(JSON.stringify({
         command: 'edit',
         readOnly: false,
-        written: true,
+        // Nothing to write is not a write: an idempotent apply touches no file.
+        written: commit !== null,
         verified: verification.ok,
         applied: !idempotent,
         profile: options.profile,

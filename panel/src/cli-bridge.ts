@@ -83,6 +83,8 @@ export type BridgeDeps = {
   packageDir?: string;
   /** Test seam: replace the process runner. */
   spawnFn?: typeof spawn;
+  /** Every non-empty stderr line, as it arrives: the stage display reads these. */
+  onStderrLine?: (line: string) => void;
   timeoutMs?: number;
 };
 
@@ -189,7 +191,12 @@ export function runInvocation(
         ok: false,
         error: {
           code: 'timeout',
-          message: `${label} не ответил за ${String(timeoutMs)} мс и был прерван`,
+          // Killed mid-write: the honest answer is "unknown", not "failed". The
+          // screen says so and offers a re-read, not a silent retry.
+          message:
+            `${label} не ответил за ${String(Math.round(timeoutMs / 1000))} с и был прерван: ` +
+            'чем закончилась запись — неизвестно. Прочитайте профиль заново (`check`) или откатитесь к бэкапу',
+          stderr,
           command: invocation.command,
         },
       });
@@ -215,6 +222,7 @@ export function runInvocation(
 
     let stdout = '';
     let stderr = '';
+    let pending = '';
     child.stdout?.setEncoding('utf8');
     child.stderr?.setEncoding('utf8');
     child.stdout?.on('data', (chunk: string) => {
@@ -222,6 +230,16 @@ export function runInvocation(
     });
     child.stderr?.on('data', (chunk: string) => {
       stderr += chunk;
+      if (deps.onStderrLine === undefined) return;
+      // A chunk is not a line: keep the remainder until its newline arrives, or
+      // a stage line would be reported twice or half-read.
+      pending += chunk;
+      const parts = pending.split('\n');
+      pending = parts.pop() ?? '';
+      for (const line of parts) {
+        const text = line.trim();
+        if (text.length > 0) deps.onStderrLine(text);
+      }
     });
     child.on('error', (error: Error) => {
       finish({
@@ -542,7 +560,7 @@ export function parseSwitchList(raw: string): { ok: true; switches: EditSwitch[]
  */
 export function buildEditInvocation(
   request: EditRequest,
-  deps: BridgeDeps & { apply?: boolean; iKnow?: boolean } = {},
+  deps: BridgeDeps & { apply?: boolean; iKnow?: boolean; targetCopy?: string } = {},
 ): { ok: true; invocation: CliInvocation } | BridgeFailure {
   const preset = String(request.preset ?? '').trim();
   if (!PRESET_PATTERN.test(preset)) {
@@ -572,6 +590,10 @@ export function buildEditInvocation(
   if (deps.apply === true) {
     args.push('--apply');
     if (deps.iKnow === true) args.push('--i-know');
+    // A named copy wins over `--i-know`: the CLI refuses a write without one of
+    // the two, and a rehearsal must never land in the live profile.
+    const copy = String(deps.targetCopy ?? '').trim();
+    if (copy.length > 0) args.push('--target-copy', copy);
   }
 
   return {
@@ -603,7 +625,7 @@ export const EDIT_APPLY_TIMEOUT_MS = 300_000;
  */
 export function runEditQuery(
   request: EditRequest,
-  deps: BridgeDeps & { apply?: boolean; iKnow?: boolean } = {},
+  deps: BridgeDeps & { apply?: boolean; iKnow?: boolean; targetCopy?: string } = {},
 ): Promise<BridgeResult> {
   const built = buildEditInvocation(request, deps);
   if (!built.ok) return Promise.resolve(built);

@@ -590,3 +590,55 @@ test('the pinned footer is opaque, bordered and inset, and the list clears it', 
   assert.match(list, /padding-bottom:12px/u, 'the scroll area keeps a gap under its last row');
   assert.match(list, /scroll-padding-bottom:12px/u);
 });
+
+test('a running apply says which stage it is on and locks every switch', () => {
+  const text = render({
+    preset: 'analyst',
+    mcp: 'on',
+    phase: 'applying',
+    stage: { stage: 'gate-schema', attempt: 2, attempts: 3, running: true },
+    applyStartedAt: Date.now() - 23_000,
+    changed: { on: ['MCP'], off: [] },
+  });
+  assert.match(text, /\[data-plan=applying\]/u, 'the stage is its own block');
+  assert.match(text, /data-stage=gate-schema/u);
+  assert.match(text, /Проверяю схему \(попытка 2 из 3\)/u, 'the attempt is spelled out');
+  assert.match(text, /прошло 2[0-9] с/u, 'and the elapsed time, so a slow gate reads as work');
+  assert.match(text, /\[data-edit-summary=changes\]/u, 'the summary stays where it was');
+  // Nothing can be moved while the write runs.
+  assert.match(text, /\[disabled\]\[data-action=apply-edit\]\[data-busy=true\]/u, 'the apply button is inert');
+  assert.match(text, /Записываю…/u, 'and says what it is doing');
+  for (const row of text.match(/<button\.dcp-switch[^\n]*/gu) ?? []) {
+    assert.match(row, /\[disabled\]/u, 'every switch is disabled while applying');
+  }
+});
+
+test('a killed process is shown as an unknown result, without a retry', () => {
+  const text = render({
+    preset: 'analyst',
+    mcp: 'on',
+    phase: 'error',
+    error: {
+      code: 'timeout',
+      message: 'применение не ответил за 300 с и был прерван: чем закончилась запись — неизвестно.',
+      command: 'node cli.ts apply edit --preset analyst --mcp on --format json --apply --i-know',
+    },
+  });
+  assert.match(text, /Результат неизвестен: timeout/u);
+  assert.match(text, /сначала прочитайте его заново/u);
+  assert.doesNotMatch(text, /\[data-action=retry-apply\]/u, 'a blind retry after a killed write is wrong');
+  assert.match(text, /\[data-action=refresh-overview\]/u, 'reading the profile is the way to find out');
+  assert.match(text, /\[data-action=copy-apply-command\]/u);
+});
+
+test('a busy slot is reported, not queued', () => {
+  const text = render({
+    preset: 'analyst',
+    mcp: 'on',
+    phase: 'error',
+    error: { code: 'apply-busy', message: 'применение уже идёт: дождитесь его окончания, второй процесс не запускается' },
+  });
+  assert.match(text, /Применение не удалось: apply-busy/u);
+  assert.match(text, /сейчас уже идёт другое применение/u);
+  assert.doesNotMatch(text, /\[data-action=retry-apply\]/u);
+});

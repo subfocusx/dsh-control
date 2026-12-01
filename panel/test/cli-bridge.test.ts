@@ -15,6 +15,7 @@ import {
   ALLOWED_COMMANDS,
   PLAN_ACTIONS,
   WRITE_FLAGS,
+  buildEditInvocation,
   buildInvocation,
   buildPlanInvocation,
   refuseWriteAttempt,
@@ -295,4 +296,46 @@ test('a failure without a JSON document stays a plain exit code', async () => {
   assert.ok(!result.ok);
   assert.equal(result.error.code, 'cli-exit');
   assert.match(result.error.message, /код 3/u);
+});
+
+test('stderr lines reach the stage display as they arrive, not only at exit', async () => {
+  const cli = tempCli([
+    "process.stderr.write('stage: writing\\n');",
+    "setTimeout(() => {",
+    "  process.stderr.write('stage: gate-schema 2/');",
+    "  setTimeout(() => {",
+    "    process.stderr.write('3\\n');",
+    "    process.stdout.write(JSON.stringify({ ok: true, written: true, verified: true, changed: true }));",
+    "    process.exit(0);",
+    "  }, 120);",
+    "}, 120);",
+  ].join('\n'));
+  const seen: string[] = [];
+  const result = await runEditQuery(
+    { preset: 'analyst', mcp: 'on', servers: [], skills: [] },
+    { env: { ...process.env, DSH_CONTROL_CLI: cli }, apply: true, iKnow: true, timeoutMs: 10_000, onStderrLine: (line) => seen.push(line) },
+  );
+  assert.equal(result.ok, true);
+  assert.deepEqual(seen, ['stage: writing', 'stage: gate-schema 2/3'],
+    'the split line is joined and delivered once, in order');
+});
+
+test('a target copy is passed as --target-copy and wins over the live profile', () => {
+  const built = buildEditInvocation(
+    { preset: 'analyst', mcp: 'on', servers: [], skills: [] },
+    { apply: true, iKnow: true, targetCopy: '/tmp/controls-verify', env: { ...process.env, DSH_CONTROL_CLI: '/repo/src/cli.ts' } },
+  );
+  assert.equal(built.ok, true);
+  assert.ok(built.ok);
+  const at = built.invocation.argv.indexOf('--target-copy');
+  assert.ok(at > 0, 'the copy is named on the command line');
+  assert.equal(built.invocation.argv[at + 1], '/tmp/controls-verify');
+
+  // Without a copy the invocation is unchanged: `--i-know` alone means live.
+  const live = buildEditInvocation(
+    { preset: 'analyst', mcp: 'on', servers: [], skills: [] },
+    { apply: true, iKnow: true, env: { ...process.env, DSH_CONTROL_CLI: '/repo/src/cli.ts' } },
+  );
+  assert.ok(live.ok);
+  assert.equal(live.invocation.argv.includes('--target-copy'), false);
 });

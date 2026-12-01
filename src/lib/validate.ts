@@ -94,6 +94,8 @@ export type ValidateOptions = {
   budgetMs?: number;
   /** Temp directory for the two mirrors (defaults to `os.tmpdir()`). */
   tmpDir?: string;
+  /** Reports every engine call before it starts, for a live stage display. */
+  onStage?: (stage: { label: 'config' | 'schema'; attempt: number; attempts: number }) => void;
 };
 
 type DumpOutcome = {
@@ -319,11 +321,15 @@ export function validatePatch(options: ValidateOptions): ValidationResult {
     let last: EngineRunResult | null = null;
     let made = 0;
     let transient: string | null = null;
+    const label = request.args.includes('--dump-config-schema') ? 'schema' : 'config';
     while (made < attempts) {
       if (Date.now() - startedAt > budgetMs && made > 0) {
         exhausted = true;
         break;
       }
+      // Announced before the engine is spawned, so a stage display shows the
+      // attempt that is actually running, not the one that just ended.
+      if (options.onStage) options.onStage({ label, attempt: made + 1, attempts });
       last = baseRun(request);
       made += 1;
       transient = transientReason(last);

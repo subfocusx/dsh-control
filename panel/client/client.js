@@ -23,6 +23,7 @@
   var PLAN_ENDPOINT = 'dshControl/plan';
   var EDIT_ENDPOINT = 'dshControl/edit';
   var APPLY_EDIT_ENDPOINT = 'dshControl/applyEdit';
+  var PROGRESS_ENDPOINT = 'dshControl/applyProgress';
   var OVERVIEW_TIMEOUT_MS = 10000;
   /** Wall-clock budget of one apply: the CLI runs its validation gate. */
   var APPLY_TIMEOUT_MS = 240000;
@@ -110,6 +111,15 @@
     editCopied: 'copied',
     editRollbackHint: 'undo: dsh-control rollback --profile {profile}',
     editDiffTitle: 'show what will be written',
+    editApplying: 'Writing…',
+    editApplyingStage: {
+      starting: 'Writing…',
+      writing: 'Writing the patch…',
+      'gate-config': 'Checking the config (attempt {attempt} of {attempts})',
+      'gate-schema': 'Checking the schema (attempt {attempt} of {attempts})',
+      verify: 'Checking what was written…',
+    },
+    editApplyingElapsed: 'elapsed {seconds} s, nothing to press — the apply is running',
     editFailedTitle: 'Apply failed',
     editFailedHint: 'nothing was written: the switches are exactly as you left them — fix or retry',
     editFailedQuiet: 'the check did not finish in time: the profile is untouched, retry',
@@ -120,6 +130,10 @@
     editCopyApplyCommand: 'Copy the command',
     editRetry: 'Retry',
     editDismiss: 'Dismiss',
+    editRefresh: 'Read the profile again',
+    editUnknownTitle: 'Result unknown',
+    editUnknownHint: 'the process was stopped before it answered: the profile may or may not have been written — read it again before doing anything else',
+    editBusyHint: 'another apply is running right now: nothing else was started',
   };
 
   var UI_ru = {
@@ -199,6 +213,15 @@
     editCopied: 'скопировано',
     editRollbackHint: 'откат: dsh-control rollback --profile {profile}',
     editDiffTitle: 'показать, что запишется',
+    editApplying: 'Записываю…',
+    editApplyingStage: {
+      starting: 'Записываю…',
+      writing: 'Записываю патч…',
+      'gate-config': 'Проверяю конфиг (попытка {attempt} из {attempts})',
+      'gate-schema': 'Проверяю схему (попытка {attempt} из {attempts})',
+      verify: 'Проверяю, что записалось…',
+    },
+    editApplyingElapsed: 'прошло {seconds} с, нажимать больше нечего — применение идёт',
     editFailedTitle: 'Применение не удалось',
     editFailedHint: 'ничего не записано: тумблеры остались точно такими, как вы их поставили — исправьте или повторите',
     editFailedQuiet: 'проверка не завершилась вовремя: профиль не тронут, повторите',
@@ -209,6 +232,10 @@
     editCopyApplyCommand: 'Скопировать команду',
     editRetry: 'Повторить',
     editDismiss: 'Скрыть',
+    editRefresh: 'Прочитать профиль заново',
+    editUnknownTitle: 'Результат неизвестен',
+    editUnknownHint: 'процесс остановлен до ответа: профиль мог быть записан, а мог и нет — сначала прочитайте его заново',
+    editBusyHint: 'сейчас уже идёт другое применение: второе не запускалось',
   };
 
   /** Dictionary for one active locale id; anything non-Russian reads English. */
@@ -362,6 +389,9 @@ function buildCss() {
   '.dcp-details{margin-top:6px;}',
   '.dcp-summary{cursor:pointer;font-size:12px;opacity:.8;}',
   '.dcp-resultList{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0;font-size:11px;}',
+  '.dcp-stage{display:flex;flex-direction:column;gap:2px;border-color:var(--dsw-alias-border-secondary,rgba(140,140,140,.5));background:var(--dsw-alias-surface-secondary,Canvas);}',
+  '.dcp-stageText{font-weight:600;}',
+  '.dcp-stageElapsed{font-size:12px;opacity:.75;}',
   '.dcp-failure{border-color:var(--dsw-alias-label-warning,#b58b00);}',
   '.dcp-failureList{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px;font-size:12px;}',
   '.dcp-failureCommand{display:flex;flex-direction:column;gap:2px;min-width:0;}',
@@ -610,6 +640,33 @@ function injectStyle() {
     }
 
     /**
+     * Ask the Host what the running apply is doing.
+     *
+     * One cheap call, no timeout of its own: a missing answer only means the stage
+     * line keeps its previous words. The screen polls this while a write is in
+     * flight, so the reader sees the gate's real attempts instead of a spinner.
+     * @param ctx - plugin context, used to reach the Connection transport.
+     * @returns `{job}` or `{error}`; `job` is null when nothing runs.
+     */
+    function callProgress(ctx) {
+      var connection = undefined;
+      if (ctx && typeof ctx.get === 'function') connection = ctx.get('connection');
+      if (!connection && ctx) connection = ctx.connection;
+      var rpc = connection && connection.rpc;
+      if (!rpc || typeof rpc.call !== 'function') return Promise.resolve({ error: null, job: null });
+      return Promise.resolve()
+        .then(function () { return rpc.call(API_CHANNEL, PROGRESS_ENDPOINT, { args: {} }); })
+        .then(
+          function (result) {
+            var inner = result && result.ok === false ? null : (result ? result.value : null);
+            var payload = inner && inner.ok === false ? null : (inner ? inner.value : null);
+            return { error: null, job: payload && payload.job ? payload.job : null };
+          },
+          function () { return { error: null, job: null }; }
+        );
+    }
+
+    /**
      * Ask the Host to plan or apply one batch edit.
      *
      * The wire carries strings only (the typert gateway refuses object
@@ -815,6 +872,42 @@ function injectStyle() {
     }
 
     /**
+     * The stage line of a running apply.
+     *
+     * The words come from the Host's own record of the CLI's stderr, so they name
+     * the step that is actually running. Before the first stage arrives the panel
+     * says "writing", which is what the process is doing by definition, and the
+     * elapsed seconds are shown so a long gate reads as work, not as a hang.
+     * @param editorState - the editor, holding `stage` and `applyStartedAt`.
+     * @param t - translator.
+     * @returns the stage line, or null when nothing is running.
+     */
+    function applyStageView(editorState, t) {
+      var job = editorState.stage || null;
+      var name = job === null ? 'starting' : String(job.stage || 'starting');
+      var words = (t('editApplyingStage') || {})[name] || t('editApplying');
+      var text = fill(String(words), {
+        attempt: String(job === null ? 1 : job.attempt ?? 1),
+        attempts: String(job === null ? 1 : job.attempts ?? 1)
+      });
+      var startedAt = editorState.applyStartedAt || null;
+      var seconds = startedAt === null ? 0 : Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+      return h('div', {
+        className: 'dcp-plan dcp-stage',
+        'data-plan': 'applying',
+        'data-stage': name,
+        'data-stage-attempt': String(job === null ? 1 : job.attempt ?? 1),
+        'data-stage-attempts': String(job === null ? 1 : job.attempts ?? 1),
+        role: 'status',
+        'aria-live': 'polite'
+      }, [
+        h('span', { className: 'dcp-stageText', 'data-stage-text': name }, text),
+        h('span', { className: 'dcp-stageElapsed', 'data-stage-elapsed': 'true' },
+          fill(String(t('editApplyingElapsed')), { seconds: String(seconds) }))
+      ]);
+    }
+
+    /**
      * One failed apply, drawn from the answer alone.
      *
      * Three shapes, because the reader's next move differs:
@@ -832,11 +925,25 @@ function injectStyle() {
       var error = editorState.error || {};
       var code = String(error.code || '?');
       var unverified = code === 'write-unverified' || editorState.unverified === true;
+      // A killed process and a busy slot are not "the patch was rejected": the
+      // first may have written anything, the second means nothing ran at all.
+      var unknown = code === 'timeout';
+      var busy = code === 'apply-busy';
       var reasons = Array.isArray(error.reasons) ? error.reasons : [];
       var command = String(error.command || (editorState.failed && editorState.failed.payload ? (editorState.failed.payload.command || '') : ''));
       var rollback = String(error.rollback || editorState.rollback || '');
-      var title = unverified ? t('editUnverifiedTitle') : t('editFailedTitle');
-      var hint = unverified ? t('editUnverifiedHint') : error.code === 'gate-engine-quiet' ? t('editFailedQuiet') : t('editFailedHint');
+      var title = unverified
+        ? t('editUnverifiedTitle')
+        : unknown
+          ? t('editUnknownTitle')
+          : t('editFailedTitle');
+      var hint = unverified
+        ? t('editUnverifiedHint')
+        : unknown
+          ? t('editUnknownHint')
+          : busy
+            ? t('editBusyHint')
+            : error.code === 'gate-engine-quiet' ? t('editFailedQuiet') : t('editFailedHint');
       return h('div', {
         className: 'dcp-plan dcp-failure' + (unverified ? ' dcp-failureWarn' : ''),
         'data-plan': unverified ? 'unverified' : 'failed',
@@ -870,7 +977,18 @@ function injectStyle() {
           ])
           : null,
         h('div', { className: 'dcp-editActions' }, [
-          unverified
+          // Retry only where a retry is honest: the write was refused outright and
+          // the batch is still intact. A written-but-unconfirmed profile or a
+          // killed process must not be retried blindly.
+          unverified || unknown || busy
+            ? null
+            : h('button', {
+              type: 'button',
+              className: 'dcp-btn',
+              'data-action': 'retry-apply',
+              onClick: function () { handlers.onRetryApply(); }
+            }, t('editRetry')),
+          unverified && rollback.length > 0
             ? h('button', {
               type: 'button',
               className: 'dcp-btn',
@@ -878,12 +996,16 @@ function injectStyle() {
               'data-rollback-command': rollback,
               onClick: function () { handlers.onCopyRollback(rollback); }
             }, editorState.copied ? t('editCopied') : t('editCopyRollback'))
-            : h('button', {
+            : null,
+          // The unknown state is resolved by reading the profile, not by writing.
+          unknown || busy
+            ? h('button', {
               type: 'button',
               className: 'dcp-btn',
-              'data-action': 'retry-apply',
-              onClick: function () { handlers.onRetryApply(); }
-            }, t('editRetry')),
+              'data-action': 'refresh-overview',
+              onClick: function () { handlers.onRefreshOverview(); }
+            }, t('editRefresh'))
+            : null,
           command.length > 0 && !unverified
             ? h('button', {
               type: 'button',
@@ -1067,6 +1189,7 @@ function injectStyle() {
             'aria-checked': masterOn ? 'true' : 'false',
             'aria-label': t('editMcpMaster'),
             'data-action': 'toggle-mcp',
+            disabled: editorState.phase === 'applying',
             onClick: function () { handlers.onToggleMcp(!masterOn); }
           }, [h('span', { className: 'dcp-switchKnob' })])
         ])
@@ -1119,7 +1242,7 @@ function injectStyle() {
             stateClass: globallyOff ? 'dcp-muted' : value && masterOn ? 'dcp-on' : 'dcp-off',
             on: masterOn && !globallyOff ? value : false,
             changed: touched && value !== factsOn,
-            disabled: !masterOn || globallyOff,
+            disabled: !masterOn || globallyOff || editorState.phase === 'applying',
             disabledReason: !masterOn ? t('editServerBlocked') : globallyOff ? t('editServerGlobal') : null,
             onChange: handlers.onToggleServer
           });
@@ -1177,7 +1300,7 @@ function injectStyle() {
           stateClass: state.value ? 'dcp-on' : entry.state === 'unavailable' ? 'dcp-muted' : 'dcp-off',
           on: state.value,
           changed: state.touched && state.value !== state.factsOn,
-          disabled: false,
+          disabled: editorState.phase === 'applying',
           disabledReason: reason,
           onChange: handlers.onToggleSkill
         });
@@ -1236,14 +1359,24 @@ function injectStyle() {
 
       // The footer is pinned: after the first switch the summary and the apply
       // button must be visible without scrolling to the bottom of a long list.
-      var footer = h('div', { className: 'dcp-editFooter', 'data-edit-footer': 'summary' }, [summary, h('div', { className: 'dcp-editActions' }, [
+      var busy = editorState.phase === 'applying';
+      var stageView = busy ? applyStageView(editorState, t) : null;
+      var footer = h('div', { className: 'dcp-editFooter', 'data-edit-footer': 'summary' }, [
+        // The stage line is part of the pinned footer: the summary stays exactly
+        // where it was, and the words change in place instead of a spinner.
+        stageView,
+        summary,
+        h('div', { className: 'dcp-editActions' }, [
         h('button', {
           type: 'button',
           className: 'dcp-planBuild',
           'data-action': 'apply-edit',
-          disabled: changed.on.length === 0 && changed.off.length === 0,
-          onClick: function () { handlers.onOpenConfirm(); }
-        }, editorState.phase === 'applying' ? t('editApplying') : t('editApply')),
+          // While the write runs the button is inert: a second press would either
+          // queue a second process or look like nothing happened.
+          disabled: busy || (changed.on.length === 0 && changed.off.length === 0),
+          'data-busy': busy ? 'true' : 'false',
+          onClick: function () { if (!busy) handlers.onOpenConfirm(); }
+        }, busy ? t('editApplying') : t('editApply')),
         changed.on.length > 0 || changed.off.length > 0
           ? h('button', {
             type: 'button',
@@ -1571,6 +1704,48 @@ function injectStyle() {
        * @param payload - `{preset, mcp, servers, skills}` as the Host expects.
        * @param apply - true to write (the only caller that sets it).
        */
+      // One poller at a time: the timer is stopped by any settling answer.
+      var applyPoll = { timer: null };
+
+      /** Stop asking for stages. */
+      function stopApplyProgress() {
+        if (applyPoll.timer !== null) {
+          clearTimeout(applyPoll.timer);
+          applyPoll.timer = null;
+        }
+      }
+
+      /**
+       * Follow the running apply until the answer arrives.
+       *
+       * The stage is read, not invented: `dshControl/applyProgress` reports what
+       * the CLI's own stderr said last. The poll also re-renders once a second,
+       * which is what keeps the elapsed counter honest during a slow gate.
+       */
+      function startApplyProgress() {
+        stopApplyProgress();
+        setEditor(function (current) {
+          return Object.assign({}, current || freshEditor(defaultPreset()), {
+            applyStartedAt: Date.now(),
+            stage: null
+          });
+        });
+        var tick = function () {
+          callProgress(ctx).then(function (read) {
+            if (applyPoll.timer === null) return;
+            if (read.job !== null && read.job !== undefined) {
+              setEditor(function (current) {
+                if (current === null || current === undefined) return current;
+                if (current.phase !== 'applying') return current;
+                return Object.assign({}, current, { stage: read.job });
+              });
+            }
+            applyPoll.timer = setTimeout(tick, 700);
+          });
+        };
+        applyPoll.timer = setTimeout(tick, 250);
+      }
+
       /** Bring the failure block into view; a no-op in a test renderer. */
       function revealFailure() {
         var node = failureNode.node;
@@ -1589,7 +1764,9 @@ function injectStyle() {
           rollback: '',
           result: null
         }));
+        if (apply === true) startApplyProgress();
         callEdit(ctx, payload, applyTimeoutMs, apply === true).then(function (answer) {
+          stopApplyProgress();
           var read = unwrap(answer);
           var keep = function (patch) {
             setEditor(function (current) {
@@ -1659,6 +1836,7 @@ function injectStyle() {
           setState({ phase: 'loading', model: null, error: null });
           bump(function (value) { return value + 1; });
         }).catch(function (error) {
+          stopApplyProgress();
           keep({
             phase: 'error',
             confirm: false,
@@ -1893,6 +2071,16 @@ function injectStyle() {
             var base = editorOrCreate();
             var payload = base.failed && base.failed.payload ? base.failed.payload : batchPayload(base);
             submitBatch(payload, true);
+          },
+          onRefreshOverview: function () {
+            // Reading again is the only honest next step when a process was killed:
+            // it costs one `check` and shows what is really on disk.
+            setEditor(function (current) {
+              var base = current || freshEditor(defaultPreset());
+              return Object.assign({}, base, { phase: 'idle', error: null, unverified: false, rollback: '', stage: null });
+            });
+            setState({ phase: 'loading', model: null, error: null });
+            bump(function (value) { return value + 1; });
           },
           onDismissError: function () {
             setEditor(function (current) {

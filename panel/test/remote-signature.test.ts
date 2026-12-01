@@ -115,3 +115,13 @@ test('the plan endpoint never applies: it goes through the plan bridge only', ()
   assert.doesNotMatch(code, /--apply/);
   assert.doesNotMatch(code, /runCli\(/);
 });
+
+test('applyProgress takes no parameters, which is what the gateway requires', () => {
+  const names = runtimeParameterTexts(methodParameters(SOURCE, 'applyProgress'));
+  assert.deepEqual(names, []);
+});
+
+test('applyProgress is declared once, like the other endpoints', () => {
+  assert.equal((SOURCE.match(/markRemoteEndpoint\(DshControlService\.prototype, 'applyProgress'\)/g) ?? []).length, 1);
+  assert.equal((SOURCE.match(/markRemoteEndpoint\(DshControlService\.prototype, 'applyEdit'\)/g) ?? []).length, 1);
+});
