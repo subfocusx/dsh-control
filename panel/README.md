@@ -218,6 +218,11 @@ r.name.includes('control-panel')).map(r => r.name.match(/rev=([0-9a-f]+)/)[1])`;
 пачка цела (`MCP` в «будет включено», `aria-checked=true`, `data-changed=true`),
 кнопка применения снова активна.
 
+Края — `screenshots/unknown-result-{ru,en}-700.png` (процесс убит по таймауту:
+«Результат неизвестен: timeout», `Повторить` нет, есть «Прочитать профиль заново»
+и команда для терминала) и `unverified-{ru,en}-700.png` («Записано, но не
+подтверждено», причина от `verifyWritten`, команда отката, `Повторить` нет).
+
 Неудачное применение — `screenshots/failed-apply-ru-700.png`,
 `failed-apply-ru-390.png`, `failed-apply-en-700.png`, `failed-apply-en-390.png`:
 выбран `analyst`, MCP включён, нажато «Применить изменения», транспорт ответил
