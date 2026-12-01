@@ -32,7 +32,7 @@ import { applyOps, type WriteOp, type OpOutcome } from '../lib/ops.ts';
 import { type Env } from '../lib/paths.ts';
 import { resolveReadTarget, resolveWriteTarget, TargetError } from '../lib/target.ts';
 import { validatePatch, type ValidationResult } from '../lib/validate.ts';
-import { commitPatch, sha256File } from '../lib/write.ts';
+import { commitPatch, sha256, sha256File } from '../lib/write.ts';
 import {
   maskDirFor,
   maskStubPath,
@@ -41,6 +41,7 @@ import {
   readPresetSkillState,
 } from '../lib/skill-mask.ts';
 import { isMaskDir, runFileSteps, type FileRun, type FileStep } from '../lib/skill-controls.ts';
+import { parseCordisYaml } from '../lib/yaml.ts';
 import { collectSkillUniverse } from '../lib/skill-catalog.ts';
 import { writeManifest } from '../lib/undo.ts';
 import type { EngineRun } from '../lib/compose.ts';
@@ -68,6 +69,10 @@ export type EditOptions = {
   runEngine?: EngineRun;
   tmpDir?: string;
   timeoutMs?: number;
+  /** Attempts per engine call inside the gate (transient failures are retried). */
+  attempts?: number;
+  pauseMs?: number;
+  budgetMs?: number;
   now?: () => Date;
   rename?: (from: string, to: string) => void;
 };
@@ -490,11 +495,47 @@ export function runEdit(options: EditOptions): number {
       ...(options.runEngine === undefined ? {} : { runEngine: options.runEngine }),
       ...(options.tmpDir === undefined ? {} : { tmpDir: options.tmpDir }),
       ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+      ...(options.attempts === undefined ? {} : { attempts: options.attempts }),
+      ...(options.pauseMs === undefined ? {} : { pauseMs: options.pauseMs }),
+      ...(options.budgetMs === undefined ? {} : { budgetMs: options.budgetMs }),
     });
     if (!validation.ok) {
+      const quiet = validation.engineCalls.filter((call) => call.transient !== null);
+      const code = quiet.length > 0 ? 'gate-engine-quiet' : 'gate-failed';
+      const message =
+        quiet.length > 0
+          ? 'проверка патча не завершилась: движок не ответил за отведённое время. Файл не изменён — повторите применение'
+          : 'гейт валидации не прошёл: файл не изменён';
       for (const note of validation.diagnostics) writeErr(`note: ${note}`);
       for (const error of validation.errors) writeErr(`gate: ${error}`);
-      writeErr('error: гейт валидации не пройден: файл не изменён');
+      writeErr(`error: ${message}`);
+      if (format === 'json') {
+        writeOut(JSON.stringify({
+          command: 'edit',
+          ok: false,
+          readOnly: false,
+          written: false,
+          applied: false,
+          profile: options.profile,
+          target: target.patchPath,
+          live: target.live,
+          preset,
+          error: {
+            code,
+            message,
+            reasons: validation.errors,
+            command: `node ${process.argv[1] ?? 'src/cli.ts'} apply edit --preset ${preset}${mcp === null ? '' : ` --mcp ${mcp}`} --format json --apply${target.live ? ' --i-know' : ''}`,
+            gate: {
+              dumpConfig: validation.gate.dumpConfig,
+              dumpConfigSchema: validation.gate.dumpConfigSchema,
+              treeRows: validation.gate.treeRows,
+            },
+            engine: validation.engineCalls,
+            exhausted: validation.exhausted,
+            attempts: validation.engineCalls.reduce((sum, call) => sum + call.attempts, 0),
+          },
+        }, null, 2));
+      }
       return EXIT_USAGE;
     }
 
@@ -529,10 +570,25 @@ export function runEdit(options: EditOptions): number {
           options.now === undefined ? {} : { now: options.now },
         );
 
+    // Post-write verification. The gate above checked the *candidate text*; this
+    // checks what actually landed: the file must still be byte-identical to the
+    // text that passed the gate, and it must still parse as a patch list. A
+    // failure here means the profile was changed and not confirmed, which is a
+    // different situation for the reader than "nothing happened": the way out is
+    // the backup, not a retry.
+    const verification = verifyWritten({
+      patchPath: target.patchPath,
+      expected: plan.text,
+      expectedSha: sha256After,
+      steps: fileRun,
+    });
+
     if (format === 'json') {
       writeOut(JSON.stringify({
         command: 'edit',
         readOnly: false,
+        written: true,
+        verified: verification.ok,
         applied: !idempotent,
         profile: options.profile,
         target: target.patchPath,
@@ -556,9 +612,22 @@ export function runEdit(options: EditOptions): number {
         },
         sha256Before: target.sha256,
         sha256After,
+        rollback: commit?.backup === null || commit?.backup === undefined
+          ? null
+          : `dsh-control rollback --profile ${options.profile} --to ${commit.backup}`,
+        verification,
         notes: plan.notes,
         warnings: plan.warnings,
       }, null, 2));
+      if (!verification.ok) {
+        for (const problem of verification.problems) writeErr(`verify: ${problem}`);
+        writeErr(
+          'error: запись выполнена, но проверка после записи не прошла: ' +
+            `${verification.problems[0] ?? 'причина не установлена'}; бэкап ${commit?.backup ?? '(нет)'}; ` +
+            `откат: dsh-control rollback --profile ${options.profile} --to ${String(commit?.backup ?? '<файл>')}`,
+        );
+        return EXIT_ERROR;
+      }
       return EXIT_OK;
     }
 
@@ -570,9 +639,80 @@ export function runEdit(options: EditOptions): number {
     writeOut(`backup        ${commit?.backup ?? '(не создавалась: писать нечего)'}`);
     writeOut(`manifest      ${manifest ?? '(не создавался)'}`);
     writeOut(`sha256        ${String(target.sha256)} → ${String(sha256After)}`);
-    return EXIT_OK;
+    writeOut(`verified      ${verification.ok ? 'yes' : 'no'}`);
+    for (const problem of verification.problems) writeOut(`verify        ${problem}`);
+    return verification.ok ? EXIT_OK : EXIT_ERROR;
   } catch (error) {
-    writeErr(`error: ${error instanceof Error ? error.message : String(error)}`);
-    return isUsageError(error) ? EXIT_USAGE : EXIT_ERROR;
+    const usage = isUsageError(error);
+    const message = error instanceof Error ? error.message : String(error);
+    const code = error instanceof TargetError ? String((error as TargetError).code ?? 'target') : usage ? 'usage' : 'edit-failed';
+    writeErr(`error: ${message}`);
+    if (options.format === 'json') {
+      // A refusal is an answer too: the panel can only act on what it can read,
+      // and an exit code alone says nothing about the way out.
+      writeOut(JSON.stringify({
+        command: 'edit',
+        ok: false,
+        written: false,
+        applied: false,
+        preset: options.preset ?? null,
+        error: {
+          code,
+          message,
+          reasons: [message],
+          command: `node ${process.argv[1] ?? 'src/cli.ts'} apply edit --preset ${String(options.preset ?? '')} --format json --apply --i-know`,
+        },
+      }, null, 2));
+    }
+    return usage ? EXIT_USAGE : EXIT_ERROR;
   }
+}
+
+/**
+ * Check what the write left on disk.
+ *
+ * The gate validated a candidate *text*; this validates the *result*: the patch
+ * must be byte-identical to that text, it must parse as a patch list, and every
+ * file step must have landed. Anything else is "written but not confirmed".
+ * @param args - expected text, its hash and the file outcomes.
+ * @returns `{ok, problems}`; empty `problems` means the write is confirmed.
+ */
+export function verifyWritten(args: {
+  patchPath: string;
+  expected: string;
+  expectedSha: string;
+  steps: FileRun;
+}): { ok: boolean; problems: string[]; sha256: string | null } {
+  const problems: string[] = [];
+  let actual: string | null = null;
+  try {
+    actual = fs.readFileSync(args.patchPath, 'utf8');
+  } catch (error) {
+    problems.push(`патч не читается после записи: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const actualSha = actual === null ? null : sha256(actual);
+  if (actual !== null && actualSha !== args.expectedSha) {
+    problems.push(`sha256 на диске ${String(actualSha)} не совпал с проверенным ${args.expectedSha}`);
+  }
+  if (actual !== null && actual !== args.expected) {
+    problems.push('содержимое на диске отличается от текста, который прошёл гейт');
+  }
+  if (actual !== null) {
+    try {
+      const parsed = parseCordisYaml(actual, { label: 'после записи' });
+      if (!Array.isArray(parsed.value)) problems.push('после записи патч не является списком');
+    } catch (error) {
+      problems.push(`после записи патч не разбирается: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  for (const dir of args.steps.createdDirs) {
+    if (!fs.existsSync(dir)) problems.push(`каталог не создан: ${dir}`);
+  }
+  for (const file of args.steps.createdFiles) {
+    if (!fs.existsSync(file.path)) problems.push(`файл не создан: ${file.path}`);
+  }
+  for (const removal of args.steps.removed) {
+    if (fs.existsSync(removal.path)) problems.push(`файл не удалён: ${removal.path}`);
+  }
+  return { ok: problems.length === 0, problems, sha256: actualSha };
 }

@@ -378,3 +378,173 @@ test('the row link in the table opens the editor on that preset', async () => {
   assert.doesNotMatch(screen, /\.dcp-table/u);
   assert.match(screen, /Запись в профиль/u, 'the badge follows the view');
 });
+
+/* ------------------------------------ a failed apply keeps what the reader built */
+
+/** A context whose answers depend on the endpoint, not on the call order. */
+function routingContext(answers: {
+  edit?: (payload: unknown) => unknown;
+  apply?: (payload: unknown) => unknown;
+}): { ctx: Record<string, unknown>; calls: { channel: string; endpoint: string; payload: unknown }[] } {
+  const calls: { channel: string; endpoint: string; payload: unknown }[] = [];
+  return {
+    calls,
+    ctx: {
+      connection: {
+        rpc: {
+          call(channel: string, endpoint: string, payload: unknown) {
+            calls.push({ channel, endpoint, payload });
+            if (endpoint === 'dshControl/overview') {
+              return Promise.resolve({ ok: true, value: { ok: true, value: model() } });
+            }
+            if (endpoint === 'dshControl/applyEdit' && answers.apply) {
+              return Promise.resolve(answers.apply(payload));
+            }
+            if (endpoint === 'dshControl/edit') {
+              // A plan for the batch: enough for the summary, never a write.
+              const plan = answers.edit ? answers.edit(payload) : { ok: true, value: { ok: true, value: { diff: null, idempotent: false } } };
+              return Promise.resolve(plan);
+            }
+            return Promise.resolve({ ok: false, error: { code: 'unknown-endpoint', message: endpoint } });
+          },
+        },
+      },
+    },
+  };
+}
+
+/** Click a hook by its `data-action` and let the runtime settle. */
+function click(runtime: MiniRuntime, action: string): void {
+  const found = findClick(runtime.tree, (node) => node.props?.['data-action'] === action);
+  assert.ok(found, `a ${action} control is on screen`);
+  found.props.onClick();
+  runtime.commit();
+}
+
+test('a failed apply keeps every switch and shows the failure, and a retry resends the same batch', async () => {
+  const { ctx, calls: seen } = routingContext({
+    apply: () => ({
+      ok: false,
+      error: {
+        code: 'gate-engine-quiet',
+        message: 'проверка патча не завершилась: движок не ответил за отведённое время. Файл не изменён',
+        reasons: ['кандидат: движок не запустился: Error: spawnSync /usr/bin/node ETIMEDOUT'],
+        command: 'node cli.ts apply edit --preset analyst --mcp on --format json --apply',
+        exitCode: 2,
+      },
+    }),
+  });
+  const runtime = new MiniRuntime();
+  const { CapabilitiesSection } = Capabilities.createCapabilities(runtime.react, { overviewTimeoutMs: 500 });
+  runtime.render(CapabilitiesSection, { ctx, t });
+  runtime.commit();
+  await sleep(20);
+  runtime.commit();
+
+  const initial = /\[data-action=toggle-mcp\]\[aria-checked=(true|false)\]/u.exec(text(runtime.tree))?.[1];
+  click(runtime, 'toggle-mcp');
+  await sleep(50);
+  runtime.commit();
+  const flipped = /\[data-action=toggle-mcp\]\[aria-checked=(true|false)\]/u.exec(text(runtime.tree))?.[1];
+  assert.notEqual(flipped, initial, 'the reader moved the switch');
+
+  click(runtime, 'apply-edit');
+  runtime.commit();
+  click(runtime, 'confirm-edit');
+  await sleep(60);
+  runtime.commit();
+
+  const screen = text(runtime.tree);
+  assert.match(screen, /\[data-plan=failed\]/u, 'the failure is on screen');
+  assert.match(screen, /gate-engine-quiet/u);
+  assert.match(screen, /\[data-action=retry-apply\]/u);
+  assert.match(screen, /\[data-edit-row=mcp\]\[data-changed=true\]/u, 'the change is still staged');
+  assert.match(screen, new RegExp('\\[data-action=toggle-mcp\\]\\[aria-checked=' + flipped + '\\]'), 'the switch stayed where the reader put it');
+
+  const applied = seen.filter((call) => call.endpoint === 'dshControl/applyEdit');
+  assert.equal(applied.length, 1);
+
+  click(runtime, 'retry-apply');
+  await sleep(60);
+  runtime.commit();
+  const retried = seen.filter((call) => call.endpoint === 'dshControl/applyEdit');
+  assert.equal(retried.length, 2, 'the retry reached the host');
+  assert.deepEqual(retried[1].payload, retried[0].payload, 'with the very same payload');
+  assert.match(text(runtime.tree), /\[data-edit-row=mcp\]\[data-changed=true\]/u, 'and the batch is still there');
+});
+
+test('a written-but-unconfirmed apply offers the rollback instead of a retry', async () => {
+  const { ctx } = routingContext({
+    apply: () => ({
+      ok: true,
+      value: {
+        ok: true,
+        value: {
+          command: 'edit',
+          written: true,
+          verified: false,
+          applied: true,
+          changed: true,
+          backup: '/home/sfx/.dsh/profiles/web/cordis.patch.yml.bak-20261201-113000',
+          rollback: 'dsh-control rollback --profile web --to /home/sfx/.dsh/profiles/web/cordis.patch.yml.bak-20261201-113000',
+          verification: { ok: false, problems: ['sha256 на диске abc не совпал с проверенным def'] },
+        },
+      },
+    }),
+  });
+  const runtime = new MiniRuntime();
+  const { CapabilitiesSection } = Capabilities.createCapabilities(runtime.react, { overviewTimeoutMs: 500 });
+  runtime.render(CapabilitiesSection, { ctx, t });
+  runtime.commit();
+  await sleep(20);
+  runtime.commit();
+  click(runtime, 'toggle-mcp');
+  await sleep(50);
+  runtime.commit();
+  click(runtime, 'apply-edit');
+  runtime.commit();
+  click(runtime, 'confirm-edit');
+  await sleep(80);
+  runtime.commit();
+  await sleep(40);
+  runtime.commit();
+
+  const screen = text(runtime.tree);
+  assert.match(screen, /\[data-plan=unverified\]/u, 'its own state, not "failed"');
+  assert.match(screen, /Записано, но не подтверждено/u);
+  assert.match(screen, /sha256 на диске/u);
+  assert.match(screen, /\[data-failure-rollback=rollback\]/u);
+  assert.match(screen, /dsh-control rollback --profile web --to/u);
+  assert.doesNotMatch(screen, /\[data-action=retry-apply\]/u, 'retrying a written profile is the wrong move');
+});
+
+test('after a write the section re-reads the host instead of freezing on the loading line', async () => {
+  const { ctx, calls } = routingContext({
+    apply: () => ({
+      ok: true,
+      value: { ok: true, value: { command: 'edit', written: true, verified: true, applied: true, changed: true, diff: null, backup: '/b', sha256Before: 'a', sha256After: 'b' } },
+    }),
+  });
+  const runtime = new MiniRuntime();
+  const { CapabilitiesSection } = Capabilities.createCapabilities(runtime.react, { overviewTimeoutMs: 500 });
+  runtime.render(CapabilitiesSection, { ctx, t });
+  runtime.commit();
+  await sleep(20);
+  runtime.commit();
+  click(runtime, 'toggle-mcp');
+  await sleep(50);
+  runtime.commit();
+  click(runtime, 'apply-edit');
+  runtime.commit();
+  click(runtime, 'confirm-edit');
+  await sleep(80);
+  runtime.commit();
+  await sleep(40);
+  runtime.commit();
+
+  const overviewCalls = calls.filter((call) => call.endpoint === 'dshControl/overview');
+  assert.equal(overviewCalls.length, 2, 'the table was read again after the write');
+  const screen = text(runtime.tree);
+  assert.doesNotMatch(screen, /Загрузка…/u, 'and the section is not stuck on loading');
+  assert.match(screen, /Применено|Applied/u, 'the result block is shown');
+});

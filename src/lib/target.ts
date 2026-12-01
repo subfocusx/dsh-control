@@ -103,11 +103,23 @@ export function resolveWriteTarget(options: {
   const env = options.env ?? process.env;
   const liveDir = resolveProfileDir(options.profile, env);
 
-  if (options.targetCopy === null || options.targetCopy.trim().length === 0) {
-    throw new TargetError(
-      'TARGET_COPY_REQUIRED',
-      `--target-copy обязателен: write-layer пишет только в копию профиля (например: cp -a ${liveDir} /tmp/wl-copy)`,
-    );
+  const copy = options.targetCopy === null || options.targetCopy === undefined ? '' : options.targetCopy.trim();
+  if (copy.length === 0) {
+    // `--target-copy` is the explicit way to name a copy. `--i-know` alone is an
+    // equally explicit statement, and it can only mean one thing: the live
+    // profile. Without either, nothing is written.
+    if (options.iKnow !== true) {
+      throw new TargetError(
+        'TARGET_COPY_REQUIRED',
+        `--target-copy обязателен: write-layer пишет только в копию профиля (например: cp -a ${liveDir} /tmp/wl-copy). ` +
+          'Запись в живой профиль — это --i-know вместо --target-copy',
+      );
+    }
+    const livePatch = path.join(realpathOrResolve(liveDir), PATCH_FILENAME);
+    if (!fs.existsSync(livePatch)) {
+      throw new TargetError('TARGET_PATCH_MISSING', `в ${liveDir} нет ${PATCH_FILENAME}: это не профиль`);
+    }
+    return { dir: realpathOrResolve(liveDir), patchPath: livePatch, live: true, sha256: sha256File(livePatch) };
   }
 
   const dir = path.resolve(options.targetCopy);

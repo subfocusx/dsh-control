@@ -67,6 +67,10 @@ export type BridgeFailure = {
     /** The command that was run (or would have been run). */
     command?: string;
     exitCode?: number | null;
+    /** The CLI's own reasons, when it reported a structured failure. */
+    reasons?: string[];
+    /** Whether the CLI says anything was written; null when it did not say. */
+    written?: boolean;
   };
 };
 
@@ -232,14 +236,20 @@ export function runInvocation(
     });
     child.on('close', (code: number | null) => {
       if (code !== 0) {
+        // The CLI answers a failure with a JSON document of its own when it was
+        // asked for JSON: that document knows *why* it failed (`gate-engine-quiet`,
+        // `gate-failed`), which a bare exit code cannot say. Fall back to the exit
+        // code when there is no such document.
+        const reported = readFailureDocument(stdout);
         finish({
           ok: false,
           error: {
-            code: 'cli-exit',
-            message: `${label} завершился с кодом ${code === null ? 'null' : String(code)}`,
+            code: reported?.code ?? 'cli-exit',
+            message: reported?.message ?? `${label}: код ${code === null ? 'null' : String(code)}`,
             stderr,
-            command: invocation.command,
+            command: reported?.command ?? invocation.command,
             exitCode: code,
+            ...(reported === null ? {} : { reasons: reported.reasons, written: reported.written }),
           },
         });
         return;
@@ -574,9 +584,16 @@ export function buildEditInvocation(
   };
 }
 
-/** Wall-clock budget of a batch edit: the apply path runs the validation gate. */
+/**
+ * Wall-clock budget of a batch edit.
+ *
+ * A plan only reads. An apply runs the validation gate first (two engine
+ * `--dump-config*` runs, up to 90 s each with one retry and a 240 s budget of its
+ * own), so the process budget has to sit *above* the gate budget: the CLI's own
+ * report is always better than the bridge cutting the process off mid-write.
+ */
 export const EDIT_TIMEOUT_MS = 20_000;
-export const EDIT_APPLY_TIMEOUT_MS = 240_000;
+export const EDIT_APPLY_TIMEOUT_MS = 300_000;
 
 /**
  * Run one batch edit and parse its JSON answer.
@@ -592,4 +609,44 @@ export function runEditQuery(
   if (!built.ok) return Promise.resolve(built);
   const timeout = deps.timeoutMs ?? (deps.apply === true ? EDIT_APPLY_TIMEOUT_MS : EDIT_TIMEOUT_MS);
   return runInvocation(built.invocation, deps.apply === true ? 'применение' : 'план', timeout, deps);
+}
+
+/**
+ * Read the CLI's own failure document.
+ *
+ * `edit --format json` prints `{ok: false, error: {code, message, reasons,
+ * command}}` on stdout and exits non-zero. The bridge prefers that document over
+ * the exit code, so the screen can tell a silent engine from a broken patch and
+ * can offer the right next move.
+ * @param stdout - what the CLI printed.
+ * @returns the lifted fields, or null when there is no such document.
+ */
+function readFailureDocument(
+  stdout: string,
+): { code: string; message: string; command?: string; reasons?: string[]; written?: boolean } | null {
+  const text = stdout.trim();
+  if (text.length === 0 || text.charAt(0) !== '{') return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== 'object') return null;
+  const error = (parsed as Record<string, unknown>)['error'];
+  if (error === null || typeof error !== 'object') return null;
+  const record = error as Record<string, unknown>;
+  if (typeof record['code'] !== 'string' || typeof record['message'] !== 'string') return null;
+  const reasons = Array.isArray(record['reasons'])
+    ? record['reasons'].filter((line): line is string => typeof line === 'string')
+    : undefined;
+  return {
+    code: record['code'],
+    message: record['message'],
+    ...(typeof record['command'] === 'string' ? { command: record['command'] } : {}),
+    ...(reasons === undefined ? {} : { reasons }),
+    ...(typeof (parsed as Record<string, unknown>)['written'] === 'boolean'
+      ? { written: (parsed as Record<string, unknown>)['written'] as boolean }
+      : {}),
+  };
 }

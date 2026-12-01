@@ -68,6 +68,10 @@ export type ValidationResult = {
   };
   /** Schema error diagnostics introduced by the candidate patch. */
   newSchemaErrors: SchemaDiagnostic[];
+  /** How the engine behaved: calls made, retries after transient failures. */
+  engineCalls: { label: string; attempts: number; seconds: number; transient: string | null }[];
+  /** True when the retry budget ran out before a call could succeed. */
+  exhausted: boolean;
 };
 
 export type ValidateOptions = {
@@ -82,6 +86,12 @@ export type ValidateOptions = {
   /** Test seam. */
   runEngine?: EngineRun;
   timeoutMs?: number;
+  /** Attempts per engine call when the failure looks transient (default 3). */
+  attempts?: number;
+  /** Pause between attempts, milliseconds (default 2000). */
+  pauseMs?: number;
+  /** Total budget of the gate in milliseconds (default 240_000). */
+  budgetMs?: number;
   /** Temp directory for the two mirrors (defaults to `os.tmpdir()`). */
   tmpDir?: string;
 };
@@ -108,6 +118,37 @@ function childEnvironment(env: Env, root: string): Record<string, string> {
   }
   childEnv.DSH_HOME = root;
   return childEnv;
+}
+
+/**
+ * Whether an engine failure is worth another attempt.
+ *
+ * Two families are transient in practice and both were seen on an unchanged
+ * profile: a `spawnSync … ETIMEDOUT` (the engine needs longer than the budget
+ * for this machine) and `unrecognized Loader tree carrier` (a bundle-loading
+ * race that goes away on the next run). A real schema error is never retried:
+ * the candidate is broken, and waiting does not fix it.
+ * @param result - one engine run.
+ * @returns a short reason when the run should be repeated, else null.
+ */
+function transientReason(result: EngineRunResult): string | null {
+  if (result.error !== undefined && /ETIMEDOUT|EAGAIN|ENOMEM|ECONNRESET/u.test(result.error)) {
+    return result.error;
+  }
+  if (result.status !== 0 && /unrecognized Loader tree carrier/u.test(result.stderr)) {
+    return 'движок не собрал дерево загрузки (race)';
+  }
+  return null;
+}
+
+/** Sleep synchronously: the gate is one blocking call by design. */
+function pause(ms: number): void {
+  if (ms <= 0) return;
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {
+    // A platform without Atomics simply does not pause.
+  }
 }
 
 function runDump(options: {
@@ -262,8 +303,47 @@ export function newSchemaErrors(
  */
 export function validatePatch(options: ValidateOptions): ValidationResult {
   const env = options.env ?? process.env;
-  const timeoutMs = options.timeoutMs ?? 60_000;
-  const run = options.runEngine ?? defaultRunEngine;
+  const timeoutMs = options.timeoutMs ?? 90_000;
+  const attempts = Math.max(1, options.attempts ?? 3);
+  const pauseMs = Math.max(0, options.pauseMs ?? 2_000);
+  const budgetMs = Math.max(timeoutMs, options.budgetMs ?? 240_000);
+  const startedAt = Date.now();
+  const calls: { label: string; attempts: number; seconds: number; transient: string | null }[] = [];
+  let exhausted = false;
+  const baseRun = options.runEngine ?? defaultRunEngine;
+  // Every engine call goes through this: a transient failure is repeated with a
+  // pause, and the whole gate stops when its budget is spent instead of waiting
+  // for four timeouts in a row.
+  const run: EngineRun = (request) => {
+    const callStarted = Date.now();
+    let last: EngineRunResult | null = null;
+    let made = 0;
+    let transient: string | null = null;
+    while (made < attempts) {
+      if (Date.now() - startedAt > budgetMs && made > 0) {
+        exhausted = true;
+        break;
+      }
+      last = baseRun(request);
+      made += 1;
+      transient = transientReason(last);
+      if (transient === null) break;
+      if (made < attempts) {
+        if (Date.now() - startedAt + pauseMs >= budgetMs) {
+          exhausted = true;
+          break;
+        }
+        pause(pauseMs);
+      }
+    }
+    calls.push({
+      label: request.args.includes('--dump-config-schema') ? 'schema' : 'config',
+      attempts: made,
+      seconds: Math.round((Date.now() - callStarted) / 100) / 10,
+      transient,
+    });
+    return last as EngineRunResult;
+  };
   const engine = options.enginePath === undefined ? resolveEnginePath(env) : options.enginePath;
   const errors: string[] = [];
   const diagnostics: string[] = [];
@@ -278,6 +358,8 @@ export function validatePatch(options: ValidateOptions): ValidationResult {
     diagnostics,
     baseline: { treeRows: null, schemaErrors: 0, schemaComplete: null },
     newSchemaErrors: [],
+    engineCalls: calls,
+    exhausted,
   };
 
   if (engine === null) {
@@ -402,6 +484,28 @@ export function validatePatch(options: ValidateOptions): ValidationResult {
       errors.push(...schemaAfter.errors.map((error) => error.message));
       if (schemaAfter.stderr.trim().length > 0) errors.push(schemaAfter.stderr.trim());
     }
+    // The engine itself went quiet: say how long that lasted and what was tried,
+    // because the reader's next move (repeat vs. fix) depends on it.
+    const quiet = calls.filter((call) => call.transient !== null);
+    for (const call of calls) {
+      diagnostics.push(
+        `движок: ${call.label}, попыток ${String(call.attempts)}, ${String(call.seconds)} с` +
+          (call.transient === null ? '' : ` (последняя ошибка: ${call.transient})`),
+      );
+    }
+    if (quiet.length > 0) {
+      errors.push(
+        `движок не ответил за отведённое время (${quiet.map((call) => call.label).join(', ')}: ` +
+          'это таймаут или гонка загрузки бандлов, а не ошибка вашего патча). Файл не изменён: ' +
+          'повторите применение — повтор запускает гейт заново',
+      );
+    }
+    if (exhausted) {
+      errors.push(
+        `бюджет гейта исчерпан (${String(Math.round(budgetMs / 1000))} с): проверка не завершилась, ` +
+          'файл не изменён',
+      );
+    }
     if (!schemaBefore.ok && schemaAfter.ok) {
       diagnostics.push('baseline-прогон схемы завершился ошибкой, но кандидат собрался: сравнивать было не с чем');
     }
@@ -424,6 +528,8 @@ export function validatePatch(options: ValidateOptions): ValidationResult {
         schemaComplete: schemaBefore.complete,
       },
       newSchemaErrors: freshSchemaErrors,
+      engineCalls: calls,
+      exhausted,
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

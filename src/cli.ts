@@ -4,7 +4,7 @@
  *
  * Command router: `check` (read-only diagnostics) and the write-layer commands
  * `plan`, `apply`, `diff`, `rollback`. Writes require an explicit profile copy
- * (`--target-copy`); the live profile is refused without `--i-know`.
+ * (`--target-copy`), or the live profile when `--i-know` says so on purpose.
  *
  * Exit codes:
  *   0 success
@@ -80,10 +80,11 @@ const USAGE = `dsh-control — управление возможностями �
 
 Опции:
   --profile <name>     имя профиля DSH (по умолчанию: ${DEFAULT_PROFILE})
-  --target-copy <dir>  копия профиля — единственная цель записи (для plan deploy
-                       не нужен: план читает живой профиль и ничего не пишет)
+  --target-copy <dir>  копия профиля — цель записи (для plan deploy не нужен:
+                       план читает живой профиль и ничего не пишет)
   --intent <file>      JSON-интент для plan/apply
-  --i-know             разрешить запись в живой профиль (по умолчанию отказ)
+  --i-know             запись в живой профиль: работает вместо --target-copy
+                       (без него и без --target-copy запись запрещена)
   --last               для rollback: последний бэкап; для diff: последний бэкап
   --to <file>          для rollback: конкретный файл бэкапа
   --preset <id>        для check: отчёт только по этому пресету;

@@ -232,3 +232,112 @@ test('an identical candidate reuses the baseline runs', () => {
     fs.rmSync(dir.root, { recursive: true, force: true });
   }
 });
+
+/* ------------------------------------------------- transient engine failures */
+
+/** An engine that fails the first `failures` schema calls, then works. */
+function makeFlakyRunner(failures: number, mode: 'timeout' | 'race'): { run: EngineRun; calls: Call[] } {
+  const base = makeRunner({});
+  let seen = 0;
+  const run: EngineRun = (request) => {
+    const isSchema = request.args.includes('--dump-config-schema');
+    if (isSchema && seen < failures) {
+      seen += 1;
+      base.calls.push({ mode: 'schema', patch: '' });
+      if (mode === 'timeout') {
+        return { status: null, stdout: '', stderr: '', error: 'spawnSync /usr/bin/node ETIMEDOUT' };
+      }
+      return {
+        status: 1,
+        stdout: '',
+        stderr: 'dsh: error: [/215] unrecognized Loader tree carrier; use cordis:group',
+        error: undefined,
+      };
+    }
+    return base.run(request);
+  };
+  return { run, calls: base.calls };
+}
+
+test('a silent engine is retried instead of failing the gate', () => {
+  const dir = makeProfileDir(FIXTURE);
+  const engine = makeFlakyRunner(2, 'timeout');
+  try {
+    const result = validatePatch({
+      profile: 'web',
+      profileDir: dir.profileDir,
+      patchText: `${FIXTURE}\n# candidate\n`,
+      env: dir.env,
+      enginePath: '/fake/engine.js',
+      runEngine: engine.run,
+      attempts: 3,
+      pauseMs: 0,
+    });
+    assert.equal(result.ok, true, 'the third attempt passed');
+    const schema = result.engineCalls.filter((call) => call.label === 'schema');
+    assert.equal(schema[0]?.attempts, 3, 'one schema call took three attempts');
+    assert.equal(result.exhausted, false);
+  } finally {
+    fs.rmSync(dir.root, { recursive: true, force: true });
+  }
+});
+
+test('a loader race is retried too, and a real schema error is not', () => {
+  const dir = makeProfileDir(FIXTURE);
+  const racing = makeFlakyRunner(1, 'race');
+  try {
+    const result = validatePatch({
+      profile: 'web',
+      profileDir: dir.profileDir,
+      patchText: `${FIXTURE}\n# candidate\n`,
+      env: dir.env,
+      enginePath: '/fake/engine.js',
+      runEngine: racing.run,
+      attempts: 3,
+      pauseMs: 0,
+    });
+    assert.equal(result.ok, true, 'the race went away on the second attempt');
+
+    // A broken candidate is never retried: waiting does not fix a schema error.
+    const broken = makeRunner({});
+    const rejected = validatePatch({
+      profile: 'web',
+      profileDir: dir.profileDir,
+      patchText: `${FIXTURE}\n# GATE_SCHEMA_FAIL\n`,
+      env: dir.env,
+      enginePath: '/fake/engine.js',
+      runEngine: broken.run,
+      attempts: 3,
+      pauseMs: 0,
+    });
+    assert.equal(rejected.ok, false);
+    const schemaCalls = rejected.engineCalls.filter((call) => call.label === 'schema');
+    assert.deepEqual(schemaCalls.map((call) => call.attempts), [1, 1], 'one attempt each, no retries');
+    assert.match(rejected.errors.join('\n'), /новая ошибка схемы/u);
+  } finally {
+    fs.rmSync(dir.root, { recursive: true, force: true });
+  }
+});
+
+test('an engine that never answers ends with a clear reason and no write', () => {
+  const dir = makeProfileDir(FIXTURE);
+  const silent: EngineRun = () => ({ status: null, stdout: '', stderr: '', error: 'spawnSync /usr/bin/node ETIMEDOUT' });
+  try {
+    const result = validatePatch({
+      profile: 'web',
+      profileDir: dir.profileDir,
+      patchText: `${FIXTURE}\n# candidate\n`,
+      env: dir.env,
+      enginePath: '/fake/engine.js',
+      runEngine: silent,
+      attempts: 2,
+      pauseMs: 0,
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.errors.join('\n'), /движок не ответил за отведённое время/u);
+    assert.match(result.errors.join('\n'), /повторите применение/u);
+    assert.ok(result.engineCalls.every((call) => call.transient !== null), 'every call is marked transient');
+  } finally {
+    fs.rmSync(dir.root, { recursive: true, force: true });
+  }
+});

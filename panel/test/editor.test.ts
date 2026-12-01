@@ -241,11 +241,53 @@ test('the result block shows the backup, both sha values and a rollback command'
   assert.match(text, /dsh-control rollback --profile web/u);
 });
 
-test('an error keeps the diagnostic block and says the switches went back', () => {
-  const text = render({ phase: 'error', error: { code: 'gate-failed', message: 'гейт не пройден' } });
-  assert.match(text, /гейт не пройден/u);
-  assert.match(text, /\.dcp-error\[role=alert\]/u, 'the failure keeps its own diagnostic block');
-  assert.match(text, /\[data-action=apply-edit\]/u, 'the switches are still there, showing the real state');
+test('a failed apply keeps the batch, the switches and a persistent failure block', () => {
+  const text = render({
+    preset: 'researcher',
+    mcp: 'on',
+    phase: 'error',
+    error: {
+      code: 'gate-engine-quiet',
+      message: 'проверка патча не завершилась: движок не ответил за отведённое время.',
+      reasons: ['кандидат: движок не запустился: Error: spawnSync /usr/bin/node ETIMEDOUT'],
+      command: 'node /repo/src/cli.ts apply edit --preset researcher --mcp on --format json --apply',
+      stderr: 'gate: кандидат: движок не запустился: Error: spawnSync /usr/bin/node ETIMEDOUT',
+    },
+  });
+  // The failure is a block of its own, not a line that disappears with the state.
+  assert.match(text, /\[data-plan=failed\]/u);
+  assert.match(text, /gate-engine-quiet/u, 'the code is visible');
+  assert.match(text, /движок не ответил/u, 'so is the message');
+  assert.match(text, /spawnSync \/usr\/bin\/node ETIMEDOUT/u, 'and the reason from the engine');
+  assert.match(text, /\[data-failure-command=command\]/u, 'the very command that failed');
+  assert.match(text, /\[data-action=retry-apply\]/u, 'a retry that sends the same batch');
+  assert.match(text, /\[data-action=copy-apply-command\]/u, 'and a copy for a terminal');
+  assert.match(text, /\[data-action=dismiss-error\]/u, 'the block can be dismissed on purpose');
+  // The batch is untouched: the master switch and the summary still show it.
+  assert.match(text, /\[data-action=toggle-mcp\]\[aria-checked=true\]/u, 'the switch stayed where the reader put it');
+  assert.match(text, /\[data-action=apply-edit\]/u, 'and the apply button is still there');
+});
+
+test('a written-but-unconfirmed apply offers the rollback, not a retry', () => {
+  const text = render({
+    preset: 'researcher',
+    mcp: 'on',
+    phase: 'error',
+    unverified: true,
+    rollback: 'dsh-control rollback --profile web --to /home/sfx/.dsh/profiles/web/cordis.patch.yml.bak-20261201',
+    error: {
+      code: 'write-unverified',
+      message: 'профиль изменён, но проверка после записи не подтвердила результат',
+      reasons: ['sha256 на диске abc не совпал с проверенным def'],
+      rollback: 'dsh-control rollback --profile web --to /home/sfx/.dsh/profiles/web/cordis.patch.yml.bak-20261201',
+    },
+  });
+  assert.match(text, /\[data-plan=unverified\]/u);
+  assert.match(text, /Записано, но не подтверждено/u);
+  assert.match(text, /sha256 на диске/u);
+  assert.match(text, /\[data-failure-rollback=rollback\]/u, 'the way back is spelled out');
+  assert.match(text, /dsh-control rollback --profile web --to/u);
+  assert.doesNotMatch(text, /\[data-action=retry-apply\]/u, 'a retry is the wrong move when the file already changed');
 });
 
 test('the edit diff is a disclosure under the switches', () => {
@@ -516,4 +558,35 @@ test('the editor keeps no leftovers from the old plan block', () => {
   assert.doesNotMatch(text, /data-plan-select/u);
   assert.match(text, /\[data-plan=editor\]/u);
   assert.match(text, /\[data-edit-footer=summary\]/u);
+});
+
+test('the reason for a closed MCP section is stated once, not on every server', () => {
+  const text = render({ mcp: 'off' });
+  // One visible line under the heading.
+  assert.equal((text.match(/^\s+сначала включи MCP целиком$/gmu) ?? []).length, 1, 'one line, not one per row');
+  assert.match(text, /\[data-edit-note=servers-blocked\]/u, 'and it is its own note');
+  // The rows are a name and a switch: the state cell is empty, the tooltip explains.
+  const row = /\[data-edit-row=server:bitwarden\][\s\S]{0,400}/u.exec(text);
+  assert.ok(row !== null);
+  assert.match(row![0], /\[data-edit-state=off\]>\s*<button\.dcp-switch\[title=сначала включи MCP целиком\]/u,
+    'no repeated caption in the row; the switch keeps the reason as a tooltip');
+});
+
+test('with MCP on the rows do carry their own state word', () => {
+  const text = render({ mcp: 'on' });
+  assert.match(text, /\[data-edit-row=server:bitwarden\][\s\S]{0,200}доступен/u);
+  assert.doesNotMatch(text, /\[data-edit-note=servers-blocked\]/u, 'no blocking note when nothing blocks');
+});
+
+test('the pinned footer is opaque, bordered and inset, and the list clears it', () => {
+  const css = Capabilities.css;
+  const footer = /\.dcp-editFooter\{([^}]*)\}/u.exec(css)?.[1] ?? '';
+  assert.match(footer, /position:sticky/u);
+  assert.match(footer, /background:var\(--dsw-alias-surface-primary,Canvas\)/u, 'the container colour, not transparent');
+  assert.match(footer, /border-top:1px solid/u, 'a divider above');
+  assert.match(footer, /padding:10px 12px/u, 'inner padding');
+  assert.match(footer, /margin:4px -12px -10px/u, 'flush with the card edges');
+  const list = /\.dcp-editList\{([^}]*)\}/u.exec(css)?.[1] ?? '';
+  assert.match(list, /padding-bottom:12px/u, 'the scroll area keeps a gap under its last row');
+  assert.match(list, /scroll-padding-bottom:12px/u);
 });

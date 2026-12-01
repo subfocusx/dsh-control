@@ -110,6 +110,16 @@
     editCopied: 'copied',
     editRollbackHint: 'undo: dsh-control rollback --profile {profile}',
     editDiffTitle: 'show what will be written',
+    editFailedTitle: 'Apply failed',
+    editFailedHint: 'nothing was written: the switches are exactly as you left them — fix or retry',
+    editFailedQuiet: 'the check did not finish in time: the profile is untouched, retry',
+    editUnverifiedTitle: 'Written, not confirmed',
+    editUnverifiedHint: 'the profile was changed, but the check after the write did not confirm it — the way out is the backup',
+    editUnverifiedRollback: 'rollback command',
+    editFailedCommand: 'the same command in a terminal',
+    editCopyApplyCommand: 'Copy the command',
+    editRetry: 'Retry',
+    editDismiss: 'Dismiss',
   };
 
   var UI_ru = {
@@ -189,6 +199,16 @@
     editCopied: 'скопировано',
     editRollbackHint: 'откат: dsh-control rollback --profile {profile}',
     editDiffTitle: 'показать, что запишется',
+    editFailedTitle: 'Применение не удалось',
+    editFailedHint: 'ничего не записано: тумблеры остались точно такими, как вы их поставили — исправьте или повторите',
+    editFailedQuiet: 'проверка не завершилась вовремя: профиль не тронут, повторите',
+    editUnverifiedTitle: 'Записано, но не подтверждено',
+    editUnverifiedHint: 'профиль изменён, но проверка после записи не подтвердила результат — путь назад через резервную копию',
+    editUnverifiedRollback: 'команда отката',
+    editFailedCommand: 'та же команда в терминале',
+    editCopyApplyCommand: 'Скопировать команду',
+    editRetry: 'Повторить',
+    editDismiss: 'Скрыть',
   };
 
   /** Dictionary for one active locale id; anything non-Russian reads English. */
@@ -323,7 +343,7 @@ function buildCss() {
   '.dcp-editHead{display:flex;align-items:center;gap:8px;}',
   '.dcp-editBlock{display:flex;flex-direction:column;gap:6px;}',
   '.dcp-editTitle{margin:4px 0 0;font-size:12px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;opacity:.75;}',
-  '.dcp-editList{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow-y:auto;}',
+  '.dcp-editList{display:flex;flex-direction:column;gap:2px;max-height:260px;overflow-y:auto;padding-bottom:12px;scroll-padding-bottom:12px;}',
   '.dcp-editSkills{max-height:320px;}',
   '.dcp-editRow{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:3px 4px;border-radius:6px;}',
   '.dcp-editChanged{background:var(--dsw-alias-surface-secondary,rgba(140,140,140,.12));box-shadow:inset 2px 0 0 var(--dsw-alias-label-warning,#b58b00);}',
@@ -342,7 +362,12 @@ function buildCss() {
   '.dcp-details{margin-top:6px;}',
   '.dcp-summary{cursor:pointer;font-size:12px;opacity:.8;}',
   '.dcp-resultList{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0;font-size:11px;}',
-  '.dcp-editFooter{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:8px 0 2px;background:var(--dsw-alias-surface-primary,Canvas);box-shadow:0 -8px 12px -10px rgba(0,0,0,.35);}',
+  '.dcp-failure{border-color:var(--dsw-alias-label-warning,#b58b00);}',
+  '.dcp-failureList{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:2px;font-size:12px;}',
+  '.dcp-failureCommand{display:flex;flex-direction:column;gap:2px;min-width:0;}',
+  '.dcp-failureCommand code{overflow-wrap:anywhere;}',
+  '.dcp-failure pre{max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;}',
+  '.dcp-editFooter{position:sticky;bottom:0;z-index:2;display:flex;flex-direction:column;gap:6px;margin:4px -12px -10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom, 0px));background:var(--dsw-alias-surface-primary,Canvas);border-top:1px solid var(--dsw-alias-border-secondary,rgba(140,140,140,.5));box-shadow:0 -10px 16px -12px rgba(0,0,0,.45);border-radius:0 0 10px 10px;}',
   '.dcp-editCount{font-weight:400;text-transform:none;letter-spacing:0;opacity:.75;font-size:12px;}',
   '.dcp-chips{display:flex;flex-wrap:wrap;gap:4px;}',
   '.dcp-chip{padding:2px 9px;border-radius:999px;border:1px solid var(--dsw-alias-stroke-default,rgba(140,140,140,.45));background:transparent;color:inherit;font:inherit;font-size:11px;cursor:pointer;}',
@@ -789,6 +814,95 @@ function injectStyle() {
       ]);
     }
 
+    /**
+     * One failed apply, drawn from the answer alone.
+     *
+     * Three shapes, because the reader's next move differs:
+     *   - `write-unverified` — the profile was written but the check after the
+     *     write did not confirm it: the way out is the backup, not a retry;
+     *   - a gate refusal — nothing was written, the batch is intact, retry is safe;
+     *   - anything else (`remote-failed`, `timeout`) — the state is unknown, so
+     *     both the retry and the command for a terminal are offered.
+     * @param editorState - the editor, holding `error` and the failed payload.
+     * @param t - translator.
+     * @param handlers - `{onRetryApply, onDismissError, onCopyRollback}`.
+     * @returns the failure block.
+     */
+    function applyFailure(editorState, t, handlers) {
+      var error = editorState.error || {};
+      var code = String(error.code || '?');
+      var unverified = code === 'write-unverified' || editorState.unverified === true;
+      var reasons = Array.isArray(error.reasons) ? error.reasons : [];
+      var command = String(error.command || (editorState.failed && editorState.failed.payload ? (editorState.failed.payload.command || '') : ''));
+      var rollback = String(error.rollback || editorState.rollback || '');
+      var title = unverified ? t('editUnverifiedTitle') : t('editFailedTitle');
+      var hint = unverified ? t('editUnverifiedHint') : error.code === 'gate-engine-quiet' ? t('editFailedQuiet') : t('editFailedHint');
+      return h('div', {
+        className: 'dcp-plan dcp-failure' + (unverified ? ' dcp-failureWarn' : ''),
+        'data-plan': unverified ? 'unverified' : 'failed',
+        ref: handlers.attachFailure,
+        role: 'alert'
+      }, [
+        h('h3', { className: 'dcp-planTitle' }, title + ': ' + code),
+        h('p', { className: 'dcp-planHint' }, hint),
+        h('div', { className: 'dcp-code', 'data-failure-message': 'message' }, String(error.message || '')),
+        reasons.length > 0
+          ? h('ul', { className: 'dcp-failureList' }, reasons.slice(0, 8).map(function (line, index) {
+            return h('li', { key: String(index) }, String(line));
+          }))
+          : null,
+        command.length > 0
+          ? h('div', { className: 'dcp-failureCommand' }, [
+            h('span', { className: 'dcp-note' }, t('editFailedCommand')),
+            h('code', { className: 'dcp-code', 'data-failure-command': 'command' }, command)
+          ])
+          : null,
+        rollback.length > 0
+          ? h('div', { className: 'dcp-failureCommand' }, [
+            h('span', { className: 'dcp-note' }, t('editUnverifiedRollback')),
+            h('code', { className: 'dcp-code', 'data-failure-rollback': 'rollback' }, rollback)
+          ])
+          : null,
+        error.stderr
+          ? h('details', { className: 'dcp-details', 'data-failure-stderr': 'open' }, [
+            h('summary', null, t('errorStderr')),
+            h('pre', { className: 'dcp-code' }, String(error.stderr))
+          ])
+          : null,
+        h('div', { className: 'dcp-editActions' }, [
+          unverified
+            ? h('button', {
+              type: 'button',
+              className: 'dcp-btn',
+              'data-action': 'copy-rollback',
+              'data-rollback-command': rollback,
+              onClick: function () { handlers.onCopyRollback(rollback); }
+            }, editorState.copied ? t('editCopied') : t('editCopyRollback'))
+            : h('button', {
+              type: 'button',
+              className: 'dcp-btn',
+              'data-action': 'retry-apply',
+              onClick: function () { handlers.onRetryApply(); }
+            }, t('editRetry')),
+          command.length > 0 && !unverified
+            ? h('button', {
+              type: 'button',
+              className: 'dcp-rowLink',
+              'data-action': 'copy-apply-command',
+              'data-apply-command': command,
+              onClick: function () { handlers.onCopyApplyCommand(command); }
+            }, t('editCopyApplyCommand'))
+            : null,
+          h('button', {
+            type: 'button',
+            className: 'dcp-rowLink',
+            'data-action': 'dismiss-error',
+            onClick: function () { handlers.onDismissError(); }
+          }, t('editDismiss'))
+        ])
+      ]);
+    }
+
     function errorBlock(error, t, onRetry) {
       return h('div', { className: 'dcp-error', role: 'alert' }, [
         h('span', { className: 'dcp-errorTitle' }, t('errorTitle') + ': ' + String(error.code || '?')),
@@ -880,7 +994,9 @@ function injectStyle() {
         h('span', {
           className: 'dcp-editState ' + (options.stateClass || ''),
           'data-edit-state': options.stateClass === 'dcp-on' ? 'on' : options.stateClass === 'dcp-muted' ? 'muted' : 'off',
-          title: options.disabledReason || ''
+          // The reason is explained once under the heading and kept in the
+          // switch's tooltip; an empty caption does not need its own tooltip.
+          title: options.stateLabel === '' ? '' : (options.disabledReason || '')
         }, options.stateLabel),
         h('button', {
           type: 'button',
@@ -955,7 +1071,16 @@ function injectStyle() {
           }, [h('span', { className: 'dcp-switchKnob' })])
         ])
       ];
-      if (globalOff) mcpBlock.push(h('p', { className: 'dcp-planHint' }, t('editServerGlobal')));
+      // One reason, stated once under the heading: repeating "turn MCP on first"
+      // next to every server turned a list into a wall of identical text.
+      if (!masterOn) {
+        mcpBlock.push(h('p', {
+          className: 'dcp-planHint',
+          'data-edit-note': 'servers-blocked'
+        }, t('editServerBlocked')));
+      } else if (globalOff) {
+        mcpBlock.push(h('p', { className: 'dcp-planHint', 'data-edit-note': 'servers-global' }, t('editServerGlobal')));
+      }
 
       // The deny list the *wish* implies: turning the master on lifts `$mcp`
       // immediately in the screen, so the server switches below react to what is
@@ -989,7 +1114,8 @@ function injectStyle() {
           return switchRow({
             key: 'server:' + String(server),
             label: String(server),
-            stateLabel: masterOn ? label : t('editServerBlocked'),
+            // The reason lives under the heading; a row is a name and a switch.
+            stateLabel: masterOn ? label : '',
             stateClass: globallyOff ? 'dcp-muted' : value && masterOn ? 'dcp-on' : 'dcp-off',
             on: masterOn && !globallyOff ? value : false,
             changed: touched && value !== factsOn,
@@ -1000,7 +1126,6 @@ function injectStyle() {
         });
         mcpBlock.push(h('details', { className: 'dcp-details', 'data-edit-details': 'servers', open: true }, [
           h('summary', { className: 'dcp-summary' }, t('editServersExpand')),
-          !masterOn ? h('p', { className: 'dcp-planHint', 'data-edit-note': 'servers-blocked' }, t('editServerBlocked')) : null,
           h('div', { className: 'dcp-editList' }, serverRows)
         ]));
       } else {
@@ -1171,7 +1296,10 @@ function injectStyle() {
       }
 
       if (editorState.error) {
-        blocks.push(errorBlock(editorState.error, t, handlers.onRetry));
+        // A failed apply keeps every switch where the reader put it and shows the
+        // failure until it is retried or dismissed: a message that vanishes is a
+        // message nobody can act on.
+        blocks.push(applyFailure(editorState, t, handlers));
       }
 
       if (editorState.result) {
@@ -1326,7 +1454,11 @@ function injectStyle() {
       var stateHook = React.useState({ phase: 'loading', model: null, error: null });
       var state = stateHook[0];
       var setState = stateHook[1];
+      // The read counter: the fetch effect depends on the *value*, so bumping it
+      // re-reads the Host. Depending on the setter (which is stable) left the
+      // section on «Загрузка…» after every apply.
       var bumpHook = React.useState(0);
+      var readTick = bumpHook[0];
       var bump = bumpHook[1];
       // Layout is measured on the section's own box, never on the window: the
       // Settings modal is narrow even on a wide desktop.
@@ -1346,6 +1478,10 @@ function injectStyle() {
       var setEditor = editorHook[1];
       var editorNodeHook = React.useState({ node: null });
       var editorNode = editorNodeHook[0];
+      // The failure block keeps a ref of its own: after a refusal the reader must
+      // see the whole of it, not a footer with a message somewhere above.
+      var failureNodeHook = React.useState({ node: null });
+      var failureNode = failureNodeHook[0];
 
       /** The rows of the current read, in table order. */
       function listedPresets() {
@@ -1423,6 +1559,128 @@ function injectStyle() {
         };
       }
 
+      /**
+       * Send one batch to the Host and settle the editor on the answer.
+       *
+       * One path for both the first attempt and a retry, so the two cannot drift.
+       * Three outcomes, and none of them throws the batch away:
+       *   - an error: every switch stays where the reader put it, the failure stays
+       *     on screen with its code, reasons, command and a retry;
+       *   - `verified: false`: written, not confirmed — the rollback is the way out;
+       *   - success: the batch is empty again and the table is re-read.
+       * @param payload - `{preset, mcp, servers, skills}` as the Host expects.
+       * @param apply - true to write (the only caller that sets it).
+       */
+      /** Bring the failure block into view; a no-op in a test renderer. */
+      function revealFailure() {
+        var node = failureNode.node;
+        if (node && typeof node.scrollIntoView === 'function') {
+          node.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      }
+
+      function submitBatch(payload, apply) {
+        var base = editorOrCreate();
+        setEditor(Object.assign({}, base, {
+          phase: 'applying',
+          confirm: false,
+          error: null,
+          unverified: false,
+          rollback: '',
+          result: null
+        }));
+        callEdit(ctx, payload, applyTimeoutMs, apply === true).then(function (answer) {
+          var read = unwrap(answer);
+          var keep = function (patch) {
+            setEditor(function (current) {
+              return Object.assign({}, current || base, patch, {
+                failed: { payload: payload, at: Date.now() }
+              });
+            });
+          };
+          if (read.error) {
+            keep({ phase: 'error', confirm: false, result: null, error: read.error });
+            revealFailure();
+            return;
+          }
+          var report = read.model || {};
+          if (report.verified === false) {
+            var problems = report.verification && Array.isArray(report.verification.problems)
+              ? report.verification.problems
+              : [];
+            keep({
+              phase: 'error',
+              confirm: false,
+              result: null,
+              unverified: true,
+              rollback: report.rollback || '',
+              error: {
+                code: 'write-unverified',
+                message: t('editUnverifiedHint'),
+                reasons: problems,
+                command: report.rollback ? '' : '',
+                rollback: report.rollback || '',
+                backup: report.backup || ''
+              }
+            });
+            revealFailure();
+            // The profile did change: the table has to be read again.
+            setState({ phase: 'loading', model: null, error: null });
+            bump(function (value) { return value + 1; });
+            return;
+          }
+          var count = (base.changed.on.length + base.changed.off.length);
+          setEditor({
+            preset: base.preset,
+            mcp: null,
+            servers: {},
+            skills: {},
+            search: '',
+            filter: 'on',
+            phase: 'done',
+            confirm: false,
+            error: null,
+            unverified: false,
+            rollback: '',
+            copied: false,
+            failed: null,
+            changed: { on: [], off: [] },
+            mcpChanged: false,
+            editDiff: report.diff ? { diff: report.diff, idempotent: report.idempotent === true } : null,
+            result: {
+              profile: state && state.model ? state.model.profile : '',
+              changedCount: report.changed === false ? 0 : count,
+              backup: report.backup === undefined ? null : report.backup,
+              sha256Before: report.sha256Before === undefined ? null : report.sha256Before,
+              sha256After: report.sha256After === undefined ? null : report.sha256After,
+              verified: report.verified === true || report.verified === undefined
+            }
+          });
+          setState({ phase: 'loading', model: null, error: null });
+          bump(function (value) { return value + 1; });
+        }).catch(function (error) {
+          keep({
+            phase: 'error',
+            confirm: false,
+            result: null,
+            error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) }
+          });
+          revealFailure();
+        });
+      }
+
+      /** Copy text to the clipboard; a missing clipboard is not an error. */
+      function copyText(text) {
+        try {
+          var clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null;
+          if (clipboard && typeof clipboard.writeText === 'function') {
+            Promise.resolve(clipboard.writeText(String(text))).catch(function () {});
+          }
+        } catch (error) {
+          /* A missing clipboard must not break the section. */
+        }
+      }
+
       /** The editor for the shown preset, created on first use. */
       function editorOrCreate() {
         if (editor !== null && editor !== undefined) return editor;
@@ -1469,7 +1727,12 @@ function injectStyle() {
           planBatch(draft).then(function (read) {
             if (token !== editorPlanState.token) return;
             if (read.plan) {
-              setEditor(function (current) { return summarize(Object.assign({}, current || draft, { editDiff: read.plan, error: null })); });
+              // A plan only refreshes the diff. It must not clear a failure: a
+              // debounced answer used to land after the error and wipe it, which
+              // is precisely why the message "flashed and disappeared".
+              setEditor(function (current) {
+                return summarize(Object.assign({}, current || draft, { editDiff: read.plan }));
+              });
             }
           });
         }, 120);
@@ -1535,7 +1798,7 @@ function injectStyle() {
           });
         }
         return function () { alive = false; };
-      }, [bump]);
+      }, [readTick]);
 
       var shownEditor = editor === null || editor === undefined ? freshEditor(defaultPreset()) : editor;
       var viewState = {
@@ -1580,6 +1843,9 @@ function injectStyle() {
           attachEditor: function (node) {
             editorNode.node = node;
           },
+          attachFailure: function (node) {
+            failureNode.node = node;
+          },
           onEditorPreset: function (presetId) {
             // A new preset means new facts: the switches start from them again,
             // and the batch starts empty, so there is nothing to plan.
@@ -1619,66 +1885,33 @@ function injectStyle() {
             patchEditor({ confirm: false });
           },
           onApply: function () {
-            var draft = patchEditor({ confirm: false, phase: 'applying', error: null });
-            var payload = batchPayload(draft);
-            callEdit(ctx, payload, applyTimeoutMs, true).then(function (answer) {
-              var read = unwrap(answer);
-              if (read.error) {
-                // The switches must show the real state again, not the wish.
-                setEditor(freshEditor(draft.preset));
-                setEditor(function (current) {
-                  var base = current || freshEditor(draft.preset);
-                  return Object.assign({}, base, { error: read.error, phase: 'error' });
-                });
-                return;
-              }
-              var report = read.model || {};
-              var count = (draft.changed.on.length + draft.changed.off.length);
-              setEditor({
-                preset: draft.preset,
-                mcp: null,
-                servers: {},
-                skills: {},
-                search: '',
-                filter: 'on',
-                phase: 'done',
-                confirm: false,
+            submitBatch(batchPayload(editorOrCreate()), true);
+          },
+          onRetryApply: function () {
+            // A failed write leaves the batch untouched, so the retry sends the very
+            // same payload that failed — not a re-derivation that could differ.
+            var base = editorOrCreate();
+            var payload = base.failed && base.failed.payload ? base.failed.payload : batchPayload(base);
+            submitBatch(payload, true);
+          },
+          onDismissError: function () {
+            setEditor(function (current) {
+              var base = current || freshEditor(defaultPreset());
+              var dirty = base.changed && (base.changed.on.length > 0 || base.changed.off.length > 0);
+              return Object.assign({}, base, {
+                phase: dirty ? 'ready' : 'idle',
                 error: null,
-                copied: false,
-                changed: { on: [], off: [] },
-                mcpChanged: false,
-                editDiff: report.diff ? { diff: report.diff, idempotent: report.idempotent === true } : null,
-                result: {
-                  profile: state.model ? state.model.profile : '',
-                  changedCount: report.changed === false ? 0 : count,
-                  backup: report.backup === undefined ? null : report.backup,
-                  sha256Before: report.sha256Before === undefined ? null : report.sha256Before,
-                  sha256After: report.sha256After === undefined ? null : report.sha256After
-                }
-              });
-              // The table's own facts moved: re-read them.
-              setState({ phase: 'loading', model: null, error: null });
-              bump(function (value) { return value + 1; });
-            }).catch(function (error) {
-              setEditor(freshEditor(draft.preset));
-              setEditor(function (current) {
-                var base = current || freshEditor(draft.preset);
-                return Object.assign({}, base, {
-                  phase: 'error',
-                  error: { code: 'remote-failed', message: error && error.message ? error.message : String(error) }
-                });
+                unverified: false,
+                rollback: ''
               });
             });
           },
+          onCopyApplyCommand: function (command) {
+            copyText(command);
+            patchEditor({ copied: true });
+          },
           onCopyRollback: function (command) {
-            try {
-              var clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null;
-              if (clipboard && typeof clipboard.writeText === 'function') {
-                Promise.resolve(clipboard.writeText(command)).catch(function () {});
-              }
-            } catch (error) {
-              /* A missing clipboard must not break the section. */
-            }
+            copyText(command);
             patchEditor({ copied: true });
           }
         }));
@@ -1767,6 +2000,19 @@ function injectStyle() {
     if (props['data-edit-summary-off']) attrs.push('[data-edit-summary-off=' + props['data-edit-summary-off'] + ']');
     if (props['data-diff-lines']) attrs.push('[data-diff-lines=' + props['data-diff-lines'] + ']');
     if (props['aria-selected']) attrs.push('[aria-selected=' + props['aria-selected'] + ']');
+    // Every other `data-` hook is part of the tree the tests assert on. An
+    // attribute already printed above is not printed twice.
+    Object.keys(props).forEach(function (name) {
+      if (name.indexOf('data-') !== 0) return;
+      var seen = false;
+      for (var index = 0; index < attrs.length; index += 1) {
+        if (attrs[index].indexOf('[' + name + '=') === 0 || attrs[index] === '[' + name + ']') {
+          seen = true;
+          break;
+        }
+      }
+      if (!seen) attrs.push('[' + name + '=' + String(props[name]) + ']');
+    });
     if (typeof props.value === 'string') attrs.push('[value=' + props.value + ']');
     var line = pad + '<' + type + attrs.join('') + '>\n';
     var kids = props.children;

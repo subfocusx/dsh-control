@@ -14,6 +14,7 @@
  */
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -368,6 +369,146 @@ test('a skill that lives only in another pool gets that pool, not the mask order
     const patch = plan.text;
     assert.match(patch, /skill-pools\/researcher/u, 'the pool that holds the skill is added');
     assert.ok(plan.changes.some((entry) => entry.kind === 'patch'), JSON.stringify(plan.changes));
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+/* -------------------------------------- what a failed / unconfirmed apply says */
+
+test('a gate that never answers reports a quiet engine and writes nothing', () => {
+  const home = makeHome();
+  try {
+    const silent = (): { status: number | null; stdout: string; stderr: string; error: string } => ({
+      status: null,
+      stdout: '',
+      stderr: '',
+      error: 'spawnSync /usr/bin/node ETIMEDOUT',
+    });
+    const run = capture(() => runEdit(options(home, {
+      preset: 'researcher',
+      mcp: 'on',
+      apply: true,
+      format: 'json',
+      runEngine: silent,
+      attempts: 2,
+      pauseMs: 0,
+    })));
+    assert.equal(run.code, 2, 'a pre-write refusal is a usage-level stop, not a crash');
+    const report = JSON.parse(run.out) as Record<string, any>;
+    assert.equal(report.ok, false);
+    assert.equal(report.written, false, 'the answer says plainly that nothing was written');
+    assert.equal(report.error.code, 'gate-engine-quiet');
+    assert.match(String(report.error.message), /Файл не изменён/u);
+    assert.match(String(report.error.message), /повторите применение/u);
+    assert.ok(String(report.error.command).includes('--apply'), 'the command a terminal would run');
+    assert.ok(Array.isArray(report.error.reasons) && report.error.reasons.length > 0);
+    assert.equal(fs.readFileSync(home.patch, 'utf8'), POLICY_PATCH, 'the profile is untouched');
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('an apply that lands confirms itself: verified, with a rollback command', () => {
+  const home = makeHome();
+  try {
+    const run = capture(() => runEdit(options(home, {
+      preset: 'researcher',
+      mcp: 'on',
+      apply: true,
+      format: 'json',
+    })));
+    assert.equal(run.code, 0, run.err);
+    const report = JSON.parse(run.out) as Record<string, any>;
+    assert.equal(report.written, true);
+    assert.equal(report.verified, true, 'the post-write check looked at the file');
+    assert.equal(report.verification.problems.length, 0);
+    assert.match(String(report.rollback), /dsh-control rollback --profile web --to /u);
+    assert.notEqual(report.sha256Before, report.sha256After);
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('verifyWritten compares the bytes on disk, and says what disagreed', async () => {
+  const { verifyWritten } = await import('../src/commands/edit.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-control-verify-'));
+  const patch = path.join(dir, 'cordis.patch.yml');
+  try {
+    fs.writeFileSync(patch, '- id: a\n  name: x\n', 'utf8');
+    const steps = { createdDirs: [], createdFiles: [], removed: [] };
+    const good = verifyWritten({
+      patchPath: patch,
+      expected: '- id: a\n  name: x\n',
+      expectedSha: createHash('sha256').update('- id: a\n  name: x\n').digest('hex'),
+      steps,
+    });
+    assert.equal(good.ok, true);
+    assert.deepEqual(good.problems, []);
+
+    fs.writeFileSync(patch, '- id: a\n  name: y\n', 'utf8');
+    const drifted = verifyWritten({
+      patchPath: patch,
+      expected: '- id: a\n  name: x\n',
+      expectedSha: createHash('sha256').update('- id: a\n  name: x\n').digest('hex'),
+      steps: { createdDirs: [], createdFiles: [{ path: path.join(dir, 'missing.md'), content: null }], removed: [{ path: patch, content: [] }] },
+    });
+    assert.equal(drifted.ok, false);
+    assert.match(drifted.problems.join('\n'), /sha256 на диске/u);
+    assert.match(drifted.problems.join('\n'), /файл не создан/u);
+    assert.match(drifted.problems.join('\n'), /файл не удалён/u);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--i-know without --target-copy writes the live profile: that is the panel path', () => {
+  const home = makeHome();
+  try {
+    const livePatch = path.join(home.home, 'profiles', 'web', 'cordis.patch.yml');
+    fs.mkdirSync(path.dirname(livePatch), { recursive: true });
+    fs.writeFileSync(livePatch, POLICY_PATCH, 'utf8');
+    const before = fs.readFileSync(livePatch, 'utf8');
+    const run = capture(() => runEdit(options(home, {
+      preset: 'researcher',
+      mcp: 'on',
+      apply: true,
+      targetCopy: null,
+      iKnow: true,
+      format: 'json',
+    })));
+    assert.equal(run.code, 0, run.err);
+    const report = JSON.parse(run.out) as Record<string, unknown>;
+    assert.equal(report['written'], true);
+    assert.equal(report['verified'], true);
+    assert.notEqual(fs.readFileSync(livePatch, 'utf8'), before, 'the live profile changed');
+    assert.ok(String(report['rollback']).includes(String(report['backup'])));
+  } finally {
+    fs.rmSync(home.root, { recursive: true, force: true });
+  }
+});
+
+test('without --i-know and without --target-copy nothing is written, and the refusal is machine-readable', () => {
+  const home = makeHome();
+  try {
+    const livePatch = path.join(home.home, 'profiles', 'web', 'cordis.patch.yml');
+    fs.mkdirSync(path.dirname(livePatch), { recursive: true });
+    fs.writeFileSync(livePatch, POLICY_PATCH, 'utf8');
+    const before = fs.readFileSync(livePatch, 'utf8');
+    const run = capture(() => runEdit(options(home, {
+      preset: 'researcher',
+      mcp: 'on',
+      apply: true,
+      targetCopy: null,
+      format: 'json',
+    })));
+    assert.equal(run.code, 2);
+    const report = JSON.parse(run.out) as Record<string, any>;
+    assert.equal(report.ok, false);
+    assert.equal(report.written, false);
+    assert.equal(report.error.code, 'TARGET_COPY_REQUIRED');
+    assert.match(String(report.error.message), /--i-know/u, 'the message names the way out');
+    assert.equal(fs.readFileSync(livePatch, 'utf8'), before, 'the profile is untouched');
   } finally {
     fs.rmSync(home.root, { recursive: true, force: true });
   }

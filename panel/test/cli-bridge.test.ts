@@ -21,6 +21,7 @@ import {
   resolveCliPath,
   runCheckQuery,
   runCli,
+  runEditQuery,
   runPlanQuery,
 } from '../src/cli-bridge.ts';
 
@@ -250,4 +251,48 @@ test('a plan that fails in the CLI reports cli-exit with its stderr', async () =
   assert.ok(!result.ok);
   assert.equal(result.error.code, 'cli-exit');
   assert.match(result.error.stderr ?? '', /ghost/);
+});
+
+test('a structured CLI failure is lifted instead of being flattened to an exit code', async () => {
+  const cli = tempCli([
+    "process.stdout.write(JSON.stringify({",
+    "  command: 'edit', ok: false, written: false,",
+    "  error: {",
+    "    code: 'gate-engine-quiet',",
+    "    message: 'проверка патча не завершилась: движок не ответил за отведённое время. Файл не изменён',",
+    "    reasons: ['кандидат: движок не запустился: Error: spawnSync /usr/bin/node ETIMEDOUT'],",
+    "    command: 'node cli.ts apply edit --preset analyst --mcp on --format json --apply'",
+    "  }",
+    "}));",
+    "process.stderr.write('gate: движок не ответил\\n');",
+    "process.exit(2);",
+    "",
+  ].join('\n'));
+  const env = { ...process.env, DSH_CONTROL_CLI: cli };
+  const result = await runEditQuery(
+    { preset: 'analyst', mcp: 'on', servers: [], skills: [] },
+    { env, apply: true, iKnow: true, timeoutMs: 5_000 },
+  );
+  assert.equal(result.ok, false);
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, 'gate-engine-quiet', 'the reason survives the bridge');
+  assert.match(result.error.message, /Файл не изменён/u);
+  assert.equal(result.error.written, false);
+  assert.deepEqual(result.error.reasons, ['кандидат: движок не запустился: Error: spawnSync /usr/bin/node ETIMEDOUT']);
+  assert.match(result.error.command ?? '', /--apply/u);
+  assert.equal(result.error.exitCode, 2);
+  assert.match(result.error.stderr ?? '', /движок не ответил/u, 'stderr is kept as well');
+});
+
+test('a failure without a JSON document stays a plain exit code', async () => {
+  const cli = tempCli('process.stdout.write("not json"); process.stderr.write("boom\\n"); process.exit(3);\n');
+  const env = { ...process.env, DSH_CONTROL_CLI: cli };
+  const result = await runEditQuery(
+    { preset: 'analyst', mcp: 'on', servers: [], skills: [] },
+    { env, apply: true, iKnow: true, timeoutMs: 5_000 },
+  );
+  assert.equal(result.ok, false);
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, 'cli-exit');
+  assert.match(result.error.message, /код 3/u);
 });
